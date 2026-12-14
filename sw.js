@@ -1,5 +1,5 @@
 // Guarda os arquivos do app para abrir sem internet.
-const VERSAO = 'expmnd-app-v4';
+const VERSAO = 'expmnd-app-v5';
 const ARQUIVOS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/db.js', './js/mapa.js', './js/gravacao.js', './js/itens.js', './js/rota.js', './js/exportar.js', './js/ui.js', './js/sincronia.js', './js/config.js', './vendor/supabase.js',
