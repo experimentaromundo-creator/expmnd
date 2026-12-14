@@ -50,6 +50,8 @@ async function iniciar() {
   $('#btn-camada').onclick = () => { const sat = M.alternarSatelite(); $('#btn-camada').textContent = sat ? '🗺️' : '🛰️'; };
   $('#btn-centro').onclick = () => { seguir = true; $('#btn-centro').classList.remove('solto'); if (G.estado.pos) M.map.easeTo({ center: [G.estado.pos.lon, G.estado.pos.lat], zoom: Math.max(M.map.getZoom(), 14) }); };
   $('#btn-menu').onclick = menu;
+  $('#btn-rota').onclick = () => planejar(rotaAtual?.pontos?.slice(1) || []);
+  $('#btn-offline').onclick = telaOffline;
   $('#nuvem').onclick = telaSincronia;
   S.aoAtualizar(desenharNuvem);
   S.iniciar(async () => { await I.desenharTodos(); I.invalidarRadares(); });
