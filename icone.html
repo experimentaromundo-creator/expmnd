@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Ajustar ícone EXPMND</title>
+<style>
+  body { margin: 0; font-family: -apple-system, system-ui, sans-serif; background: #f4f1ea; color: #1d2326; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; color: #6b7a80; font-size: 14px; }
+  .palco { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
+  #grande { width: min(80vw, 320px); height: min(80vw, 320px); border-radius: 22%; touch-action: none; box-shadow: 0 4px 16px #0003; }
+  .mini { text-align: center; font-size: 12px; }
+  .mini canvas { width: 60px; height: 60px; border-radius: 22%; display: block; margin: 0 auto 4px; }
+  label { display: block; margin: 14px 0 4px; font-weight: 600; font-size: 14px; }
+  input[type=range] { width: 100%; }
+  .linha { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  button { border: 0; border-radius: 12px; padding: 12px 14px; font-size: 15px; font-weight: 700; background: #e0e5e7; }
+  button.principal { background: #e8833a; color: #fff; }
+  #codigo { margin-top: 14px; background: #16262c; color: #f3e9d8; padding: 12px; border-radius: 12px; font-size: 18px; font-weight: 700; text-align: center; }
+  .chk { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+</style>
+</head>
+<body>
+  <h1>Ajustar o ícone do EXPMND</h1>
+  <p>Arraste a logo com o dedo e use as barras. Quando ficar bom, toque em <b>Copiar números</b> e me mande no chat.</p>
+  <div class="palco">
+    <canvas id="grande" width="512" height="512"></canvas>
+    <div class="mini"><canvas id="mini" width="180" height="180"></canvas>tamanho real</div>
+  </div>
+  <label>Tamanho <span id="vt"></span></label>
+  <input id="tam" type="range" min="50" max="130" value="84">
+  <label>Esquerda / direita <span id="vx"></span></label>
+  <input id="x" type="range" min="-150" max="150" value="0">
+  <label>Cima / baixo <span id="vy"></span></label>
+  <input id="y" type="range" min="-150" max="150" value="0">
+  <label class="chk"><input id="frase" type="checkbox" checked> Mostrar "Experimentar o Mundo"</label>
+  <label class="chk"><input id="linhas" type="checkbox"> Mostrar as linhas e o ponto das pontas (logo inteira)</label>
+  <div class="linha">
+    <button id="reset">Voltar ao centro</button>
+    <button class="principal" id="copiar">Copiar números</button>
+  </div>
+  <div id="codigo"></div>
+<script>
+const img = new Image(); img.src = 'icons/logo.png?v=3';
+const $ = (id) => document.getElementById(id);
+const g = $('grande').getContext('2d'), m = $('mini').getContext('2d');
+function recorte() {
+  // área da logo dentro do arquivo original (515 x 274)
+  if ($('linhas').checked) return $('frase').checked ? [20, 7, 495, 261] : [20, 7, 495, 227];
+  return $('frase').checked ? [96, 7, 401, 261] : [100, 7, 393, 227];
+}
+function desenhar(ctx, s) {
+  ctx.fillStyle = '#16262c'; ctx.fillRect(0, 0, s, s);
+  if (!img.complete) return;
+  const [sx, sy, sw, sh] = recorte();
+  const w = s * $('tam').value / 100, h = sh * w / sw;
+  const k = s / 512;
+  ctx.drawImage(img, sx, sy, sw, sh, (s - w) / 2 + $('x').value * k, (s - h) / 2 + $('y').value * k, w, h);
+}
+function codigo() {
+  return `ícone: tamanho ${$('tam').value}, x ${$('x').value}, y ${$('y').value}, frase ${$('frase').checked ? 'sim' : 'não'}, linhas ${$('linhas').checked ? 'sim' : 'não'}`;
+}
+function atualizar() {
+  desenhar(g, 512); desenhar(m, 180);
+  $('vt').textContent = $('tam').value + '%'; $('vx').textContent = $('x').value; $('vy').textContent = $('y').value;
+  $('codigo').textContent = codigo();
+}
+img.onload = atualizar;
+for (const id of ['tam', 'x', 'y', 'frase', 'linhas']) $(id).oninput = atualizar;
+$('reset').onclick = () => { $('x').value = 0; $('y').value = 0; atualizar(); };
+$('copiar').onclick = async () => {
+  try { await navigator.clipboard.writeText(codigo()); $('copiar').textContent = 'Copiado!'; } catch { $('copiar').textContent = 'Copie o texto abaixo'; }
+  setTimeout(() => ($('copiar').textContent = 'Copiar números'), 2000);
+};
+// arrastar com o dedo
+let ini = null;
+const tela = $('grande');
+tela.addEventListener('pointerdown', (e) => { ini = { px: e.clientX, py: e.clientY, x: +$('x').value, y: +$('y').value }; tela.setPointerCapture(e.pointerId); });
+tela.addEventListener('pointermove', (e) => {
+  if (!ini) return;
+  const k = 512 / tela.getBoundingClientRect().width;
+  $('x').value = Math.round(ini.x + (e.clientX - ini.px) * k);
+  $('y').value = Math.round(ini.y + (e.clientY - ini.py) * k);
+  atualizar();
+});
+tela.addEventListener('pointerup', () => (ini = null));
+</script>
+</body>
+</html>
