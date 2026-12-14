@@ -24,8 +24,8 @@ button { font: inherit; cursor: pointer; }
 .gps.bom { background: var(--verde); } .gps.medio { background: #f1c40f; } .gps.ruim { background: var(--vermelho); }
 
 #mapa { position: fixed; inset: 0; }
-.maplibregl-ctrl-bottom-left { bottom: calc(205px + var(--baixo)); }
-.maplibregl-ctrl-bottom-right { bottom: calc(205px + var(--baixo)); }
+.maplibregl-ctrl-bottom-left { bottom: calc(185px + var(--baixo)); }
+.maplibregl-ctrl-bottom-right { bottom: calc(185px + var(--baixo)); }
 
 .flutuantes { position: fixed; right: 10px; top: calc(var(--topo) + 64px); z-index: 5; display: flex; flex-direction: column; gap: 10px; }
 .flutuantes button { width: 46px; height: 46px; border-radius: 12px; border: 0; background: #fff; font-size: 20px; box-shadow: 0 2px 6px #0004; }
@@ -33,16 +33,16 @@ button { font: inherit; cursor: pointer; }
 
 .barra {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; background: var(--escuro);
-  padding: 8px 10px calc(var(--baixo) + 8px); display: flex; flex-direction: column; gap: 8px; box-shadow: 0 -2px 8px #0005;
+  padding: 6px 10px max(6px, calc(var(--baixo) - 16px)); display: flex; flex-direction: column; gap: 6px; box-shadow: 0 -2px 8px #0005;
 }
-.acoes-rapidas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.acoes-rapidas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .acoes-rapidas button {
   border: 0; border-radius: 12px; background: var(--escuro2); color: var(--creme); padding: 8px 4px; font-size: 13px;
   display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 56px;
 }
 .acoes-rapidas button span { font-size: 22px; }
 .acoes-rapidas button:active { background: var(--laranja); }
-.atalhos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.atalhos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .atalhos button {
   border: 0; border-radius: 14px; padding: 13px 6px; font-size: 16px; font-weight: 700;
   display: flex; align-items: center; justify-content: center; gap: 8px;
