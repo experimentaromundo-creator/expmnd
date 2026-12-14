@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>EXPMND | Experimentar o Mundo</title>
+  <meta name="theme-color" content="#16262c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="EXPMND">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="vendor/maplibre-gl.js"></script>
+  <script src="vendor/supabase.js"></script>
+</head>
+<body>
+  <header id="painel">
+    <img src="icons/logo.png" alt="EXPMND Experimentar o Mundo" class="logo">
+    <div class="stats">
+      <div class="st vel"><b id="st-vel">--</b><span>km/h</span></div>
+      <div class="st so-gravando"><b id="st-dist">0.0</b><span>km</span></div>
+      <div class="st so-gravando"><b id="st-tempo">0 min</b><span>tempo</span></div>
+      <div class="st so-gravando"><b id="st-media">0</b><span>média</span></div>
+    </div>
+    <button id="nuvem" class="nuvem" title="Sincronia">☁️</button>
+    <span id="gps" class="gps" title="GPS"></span>
+  </header>
+
+  <div id="mapa"></div>
+  <div id="radar" class="banner-radar" hidden></div>
+  <div id="manobra" class="banner-manobra" hidden></div>
+
+  <div class="flutuantes">
+    <button id="btn-menu" aria-label="Menu">☰</button>
+    <button id="btn-camada" aria-label="Satélite">🛰️</button>
+    <button id="btn-centro" aria-label="Centralizar">◎</button>
+  </div>
+
+  <footer class="barra">
+    <div class="acoes-rapidas">
+      <button id="btn-radar"><span>📷</span>Radar</button>
+      <button id="btn-pdi"><span>📍</span>PDI</button>
+      <button id="btn-pedagio"><span>🎫</span>Pedágio</button>
+      <button id="btn-abast"><span>⛽</span>Abastecer</button>
+    </div>
+    <button id="btn-gravar" class="gravar"><span class="bola"></span>Gravar</button>
+  </footer>
+
+  <div id="folha-fundo" hidden></div>
+  <section id="folha" class="folha" role="dialog"></section>
+  <div id="toast" class="toast"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
