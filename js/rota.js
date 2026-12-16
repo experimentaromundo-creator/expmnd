@@ -56,19 +56,54 @@ function instrucao(st) {
   }
 }
 
-// Próxima manobra a partir da posição atual
-export function proximaManobra(rota, pos) {
-  if (!rota || !pos) return null;
-  const aqui = [pos.lon, pos.lat];
-  let iMaisPerto = 0, melhor = Infinity;
-  rota.passos.forEach((p, i) => {
-    const d = dist(aqui, [p.lon, p.lat]);
-    if (d < melhor) { melhor = d; iMaisPerto = i; }
+// Progresso ao longo da rota: distância acumulada de cada ponto e de cada manobra
+const cacheRota = new WeakMap();
+function preparar(rota) {
+  let c = cacheRota.get(rota);
+  if (c) return c;
+  const acum = [0];
+  for (let i = 1; i < rota.coords.length; i++) acum.push(acum[i - 1] + dist(rota.coords[i - 1], rota.coords[i]));
+  const total = acum[acum.length - 1] || 1;
+  let j = 0;
+  const passos = rota.passos.map((p) => {
+    // a manobra fica no ponto da linha mais próximo dela, procurando adiante
+    let melhor = Infinity, idx = j;
+    for (let k = j; k < rota.coords.length; k++) {
+      const d = dist(rota.coords[k], [p.lon, p.lat]);
+      if (d < melhor) { melhor = d; idx = k; }
+      if (melhor < 5) break;
+    }
+    j = idx;
+    return { ...p, em: acum[idx] };
   });
-  // se já passou pela mais próxima (menos de 30 m), mostra a seguinte
-  const i = melhor < 30 ? iMaisPerto + 1 : iMaisPerto;
-  const p = rota.passos[Math.min(i, rota.passos.length - 1)];
-  return { texto: p.texto, metros: dist(aqui, [p.lon, p.lat]) };
+  c = { acum, total, passos, ultimo: 0 };
+  cacheRota.set(rota, c);
+  return c;
+}
+
+// Onde estamos na rota, próxima manobra e chegada
+export function progresso(rota, pos) {
+  if (!rota || !pos || !rota.coords?.length) return null;
+  const c = preparar(rota);
+  const aqui = [pos.lon, pos.lat];
+  const n = rota.coords.length;
+  let melhor = Infinity, idx = c.ultimo;
+  const busca = (a, b) => { for (let k = Math.max(0, a); k < Math.min(n, b); k++) { const d = dist(aqui, rota.coords[k]); if (d < melhor) { melhor = d; idx = k; } } };
+  busca(c.ultimo - 30, c.ultimo + 800);
+  if (melhor > 300) busca(0, n); // saiu da janela: procura na rota toda
+  c.ultimo = idx;
+  const feito = c.acum[idx];
+  const restante = Math.max(0, c.total - feito);
+  const prox = c.passos.find((p) => p.em > feito + 15) || c.passos[c.passos.length - 1];
+  const segRestantes = (rota.seg || 0) * (restante / c.total);
+  return {
+    texto: prox.texto,
+    metros: Math.max(0, prox.em - feito),
+    restanteKm: restante / 1000,
+    segRestantes,
+    chegada: new Date(Date.now() + segRestantes * 1000),
+    foraDaRota: melhor > 150,
+  };
 }
 
 // Google Maps aceita até 9 paradas no link

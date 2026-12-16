@@ -12,6 +12,26 @@ let seguir = true;            // mapa acompanha o carro
 let marcadorEu = null;
 let rotaAtual = null;         // {pontos, coords, km, seg, passos, nome}
 let navegando = false;
+let modo3d = false;           // false = 2D girando com o carro, true = 3D inclinado
+let rumoAtual = 0;
+
+// Câmera acompanha o carro: mapa gira na direção do movimento; o carro fica no terço de baixo
+function seguirCarro(pos) {
+  if (pos.rumo != null && pos.vel > 1.5) rumoAtual = pos.rumo;
+  const alt = M.map.getContainer().clientHeight;
+  M.map.easeTo({
+    center: [pos.lon, pos.lat], bearing: rumoAtual, pitch: modo3d ? 60 : 0,
+    padding: { top: Math.round(alt * 0.35), bottom: 0, left: 0, right: 0 },
+    duration: 900, easing: (t) => t,
+  });
+}
+function alternar3d() {
+  modo3d = !modo3d;
+  db.setCfg('modo3d', modo3d);
+  $('#btn-3d').textContent = modo3d ? '3D' : '2D';
+  seguir = true; $('#btn-centro').classList.remove('solto');
+  if (G.estado.pos) seguirCarro(G.estado.pos); else M.map.easeTo({ pitch: modo3d ? 60 : 0 });
+}
 
 // ---------- Início ----------
 async function iniciar() {
@@ -48,15 +68,18 @@ async function iniciar() {
   $('#btn-pedagio').onclick = () => tentar(() => I.formPedagio());
   $('#btn-abast').onclick = () => tentar(() => I.formAbastecimento());
   $('#btn-camada').onclick = () => { const sat = M.alternarSatelite(); $('#btn-camada').textContent = sat ? '🗺️' : '🛰️'; };
-  $('#btn-centro').onclick = () => { seguir = true; $('#btn-centro').classList.remove('solto'); if (G.estado.pos) M.map.easeTo({ center: [G.estado.pos.lon, G.estado.pos.lat], zoom: Math.max(M.map.getZoom(), 14) }); };
+  $('#btn-centro').onclick = () => { seguir = true; $('#btn-centro').classList.remove('solto'); if (G.estado.pos) { M.map.easeTo({ zoom: Math.max(M.map.getZoom(), 15) }); seguirCarro(G.estado.pos); } };
   $('#btn-menu').onclick = menu;
+  modo3d = await db.cfg('modo3d', false);
+  $('#btn-3d').textContent = modo3d ? '3D' : '2D';
+  $('#btn-3d').onclick = alternar3d;
   $('#btn-rota').onclick = () => planejar(rotaAtual?.pontos?.slice(1) || []);
   $('#btn-offline').onclick = telaOffline;
   $('#nuvem').onclick = telaSincronia;
   S.aoAtualizar(desenharNuvem);
   S.iniciar(async () => { await I.desenharTodos(); I.invalidarRadares(); });
   desenharNuvem(S.status);
-  $('#manobra').onclick = () => { navegando = false; $('#manobra').hidden = true; };
+  $('#manobra').ondblclick = () => { navegando = false; $('#manobra').hidden = true; aviso('Navegação encerrada. A gravação continua.'); };
 }
 
 function tentar(fn) { try { const r = fn(); if (r?.catch) r.catch((e) => aviso(e.message, 'erro')); } catch (e) { aviso(e.message, 'erro'); } }
@@ -75,8 +98,9 @@ async function aoPosicionar(pos, erro) {
   gps.title = `Precisão: ${Math.round(pos.prec)} m`;
   marcadorEu.setLngLat([pos.lon, pos.lat]).addTo(M.map);
   if (pos.rumo != null && pos.vel > 2) marcadorEu.setRotation(pos.rumo);
+  marcadorEu.setPitchAlignment('map');
   if (!primeiraPos) { primeiraPos = true; M.map.jumpTo({ center: [pos.lon, pos.lat], zoom: Math.max(M.map.getZoom(), 14) }); }
-  else if (seguir) M.map.easeTo({ center: [pos.lon, pos.lat], duration: 500 });
+  else if (seguir) seguirCarro(pos);
   if (G.estado.viagem) M.desenhar('trilha', G.estado.coords);
   if (Date.now() - ultimaGravacaoPos > 60000) { ultimaGravacaoPos = Date.now(); db.setCfg('ultimaPos', [pos.lon, pos.lat]); }
 
@@ -94,9 +118,16 @@ async function aoPosicionar(pos, erro) {
 
   // Navegação dentro do app
   if (navegando && rotaAtual) {
-    const mb = Rt.proximaManobra(rotaAtual, pos);
+    const pr = Rt.progresso(rotaAtual, pos);
     const el = $('#manobra');
-    if (mb) { el.hidden = false; el.innerHTML = `<b>${mb.metros >= 1000 ? (mb.metros / 1000).toFixed(1) + ' km' : Math.round(mb.metros / 10) * 10 + ' m'}</b> ${esc(mb.texto)}<small>toque para fechar</small>`; }
+    if (pr) {
+      const dm = pr.metros >= 1000 ? X.fmt(pr.metros / 1000) + ' km' : Math.round(pr.metros / 10) * 10 + ' m';
+      const hora = pr.chegada.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      el.hidden = false;
+      el.innerHTML = `<div class="mb-linha"><b>${dm}</b> ${esc(pr.texto)}</div>
+        <div class="mb-chegada"><span>🏁 ${X.fmt(pr.restanteKm, pr.restanteKm < 10 ? 1 : 0)} km</span><span>⏱️ ${G.hms(pr.segRestantes)}</span><span>Chegada ${hora}</span></div>
+        ${pr.foraDaRota ? '<small>Fora da rota. Trace de novo se precisar.</small>' : '<small>toque duas vezes para encerrar a navegação</small>'}`;
+    }
   }
 }
 

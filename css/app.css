@@ -168,3 +168,7 @@ h3 { margin: 8px 0 0; font-size: 15px; }
 .nuvem.pendente::after { content: attr(data-n); position: absolute; right: -8px; top: -6px; background: var(--laranja); color: #fff; font-size: 10px; border-radius: 8px; padding: 1px 4px; }
 .nuvem.erro::after { content: '!'; position: absolute; right: -6px; top: -6px; background: var(--vermelho); color: #fff; font-size: 10px; border-radius: 8px; padding: 1px 5px; }
 .nuvem.girando { animation: pulso 1s infinite; }
+
+.flutuantes button.txt { font-weight: 800; font-size: 16px; color: var(--escuro); }
+.banner-manobra .mb-linha { display: flex; align-items: baseline; gap: 6px; }
+.mb-chegada { display: flex; gap: 12px; margin-top: 6px; padding-top: 6px; border-top: 1px solid #ffffff30; font-size: 15px; font-weight: 600; color: var(--creme); flex-wrap: wrap; }

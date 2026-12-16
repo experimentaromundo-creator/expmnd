@@ -58,6 +58,15 @@ function aoPosicionar(p) {
     const dt = (pos.t - estado.pos.t) / 1000;
     if (dt >= 1 && dt < 30 && d / dt < 70) pos.vel = d / dt;
   }
+  // iPhone às vezes não informa o rumo: calcula pela direção do movimento
+  if ((pos.rumo == null || Number.isNaN(pos.rumo)) && estado.pos) {
+    const d = dist([estado.pos.lon, estado.pos.lat], [pos.lon, pos.lat]);
+    if (d > 8) {
+      const toR = Math.PI / 180, l1 = estado.pos.lat * toR, l2 = pos.lat * toR, dl = (pos.lon - estado.pos.lon) * toR;
+      const y = Math.sin(dl) * Math.cos(l2), x = Math.cos(l1) * Math.sin(l2) - Math.sin(l1) * Math.cos(l2) * Math.cos(dl);
+      pos.rumo = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+    } else pos.rumo = estado.pos.rumo ?? null;
+  }
   estado.pos = pos;
   if (estado.viagem && !estado.pausado && pos.prec <= PRECISAO_MAX) registrar(pos);
   percebeParada(pos);
