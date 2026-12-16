@@ -15,7 +15,7 @@ export const CATEGORIAS = [
   ['posto', '⛽', 'Posto de confiança'], ['restaurante', '🍽️', 'Restaurante'], ['hospedagem', '🛏️', 'Hospedagem'],
   ['camping', '⛺', 'Camping'], ['pernoite', '🚙', 'Pernoite livre'], ['mirante', '📸', 'Mirante / foto'],
   ['agua', '💧', 'Água potável'], ['banheiro', '🚻', 'Banheiro'], ['mecanica', '🔧', 'Mecânica / borracharia'],
-  ['mercado', '🛒', 'Mercado'], ['aduana', '🛂', 'Aduana / fronteira'], ['atencao', '⚠️', 'Atenção / perigo'],
+  ['estacionamento', '🅿️', 'Estacionamento'], ['mercado', '🛒', 'Mercado'], ['aduana', '🛂', 'Aduana / fronteira'], ['atencao', '⚠️', 'Atenção / perigo'],
   ['atracao', '⭐', 'Atração'], ['outro', '📌', 'Outro'],
 ];
 const cat = (id) => CATEGORIAS.find((c) => c[0] === id) || CATEGORIAS[CATEGORIAS.length - 1];
