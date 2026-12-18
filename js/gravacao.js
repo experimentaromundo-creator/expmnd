@@ -183,5 +183,5 @@ export function resumo(v) {
 export function hms(seg) {
   seg = Math.round(seg);
   const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60);
-  return h ? `${h}h${String(m).padStart(2, '0')}` : `${m} min`;
+  return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
 }

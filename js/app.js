@@ -12,15 +12,18 @@ let seguir = true;            // mapa acompanha o carro
 let marcadorEu = null;
 let rotaAtual = null;         // {pontos, coords, km, seg, passos, nome}
 let navegando = false;
-let modo3d = false;           // false = 2D girando com o carro, true = 3D inclinado
+let modo3d = false;
+let zoomAuto = true;           // zoom acompanha a velocidade, como no Google Maps           // false = 2D girando com o carro, true = 3D inclinado
 let rumoAtual = 0;
 
 // Câmera acompanha o carro: mapa gira na direção do movimento; o carro fica no terço de baixo
 function seguirCarro(pos) {
   if (pos.rumo != null && pos.vel > 1.5) rumoAtual = pos.rumo;
   const alt = M.map.getContainer().clientHeight;
+  const kmh = (pos.vel || 0) * 3.6;
+  const zoom = zoomAuto && (navegando || G.estado.viagem) ? (kmh < 25 ? 17 : kmh < 50 ? 16.5 : kmh < 80 ? 16 : kmh < 100 ? 15.5 : 15) : undefined;
   M.map.easeTo({
-    center: [pos.lon, pos.lat], bearing: rumoAtual, pitch: modo3d ? 60 : 0,
+    center: [pos.lon, pos.lat], bearing: rumoAtual, pitch: modo3d ? 60 : 0, ...(zoom ? { zoom } : {}),
     padding: { top: Math.round(alt * 0.35), bottom: 0, left: 0, right: 0 },
     duration: 900, easing: (t) => t,
   });
@@ -73,6 +76,14 @@ async function iniciar() {
   modo3d = await db.cfg('modo3d', false);
   $('#btn-3d').textContent = modo3d ? '3D' : '2D';
   $('#btn-3d').onclick = alternar3d;
+  zoomAuto = await db.cfg('zoomAuto', true);
+  $('#btn-zoom').classList.toggle('ativo', zoomAuto);
+  $('#btn-zoom').onclick = () => {
+    zoomAuto = !zoomAuto; db.setCfg('zoomAuto', zoomAuto);
+    $('#btn-zoom').classList.toggle('ativo', zoomAuto);
+    aviso(zoomAuto ? 'Zoom automático ligado' : 'Zoom automático desligado');
+    if (zoomAuto) { seguir = true; $('#btn-centro').classList.remove('solto'); if (G.estado.pos) seguirCarro(G.estado.pos); }
+  };
   $('#btn-rota').onclick = () => planejar(rotaAtual?.pontos?.slice(1) || []);
   $('#btn-offline').onclick = telaOffline;
   $('#nuvem').onclick = telaSincronia;
@@ -135,6 +146,7 @@ function atualizarPainel() {
   const v = G.estado.viagem;
   const pos = G.estado.pos;
   $('#st-vel').textContent = pos?.vel != null ? Math.round(pos.vel * 3.6) : '--';
+  $('#painel').classList.toggle('dirigindo', !!(navegando || v));
   const btn = $('#btn-gravar');
   if (!v) {
     $('#painel').classList.remove('gravando');
@@ -324,7 +336,7 @@ function escolherNavegacao() {
     semBotao: true,
     aoAbrir: (form, fechar) => {
       const comecarGravacao = async () => { if (!G.estado.viagem) await G.comecar(rotaAtual.nome); atualizarPainel(); };
-      $('[data-a=expmnd]', form).onclick = async () => { await comecarGravacao(); navegando = true; seguir = true; fechar(); aviso('Navegando e gravando'); };
+      $('[data-a=expmnd]', form).onclick = async () => { await comecarGravacao(); navegando = true; seguir = true; $('#btn-centro').classList.remove('solto'); fechar(); if (G.estado.pos) { M.map.jumpTo({ zoom: 16.5 }); seguirCarro(G.estado.pos); } aviso('Navegando e gravando'); atualizarPainel(); };
       $('[data-a=google]', form).onclick = async () => { await comecarGravacao(); fechar(); window.open(Rt.linkGoogleMaps(rotaAtual.pontos, true), '_blank'); };
     },
   });

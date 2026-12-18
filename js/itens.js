@@ -81,16 +81,51 @@ export async function formPDI(lonlat, existente, categoriaInicial) {
     <label>Nosso comentário <textarea name="comentario" rows="3" placeholder="O que vale saber? Preço, banheiro, wi-fi, segurança, atendimento...">${esc(existente?.comentario || '')}</textarea></label>
     <label>Nota</label>
     <div class="chips">${[1, 2, 3, 4, 5].map((n) => `<label class="chip"><input type="radio" name="nota" value="${n}" ${(existente?.nota ?? 0) === n ? 'checked' : ''}><span>${'★'.repeat(n)}</span></label>`).join('')}</div>
-    <label>Foto <input type="file" name="foto" accept="image/*" capture="environment"></label>
-    ${existente?.foto ? '<p class="dica">Já tem foto. Escolher outra substitui.</p>' : ''}`, {
+    <label>Fotos <span class="dica">(banheiro, fachada, vaga, cardápio... pode tirar várias)</span></label>
+    <div class="fotos-form"></div>
+    <div class="acoes">
+      <label class="btn-secundario arquivo">📷 Tirar foto<input type="file" accept="image/*" capture="environment" hidden data-f="cam"></label>
+      <label class="btn-secundario arquivo">🖼️ Da galeria<input type="file" accept="image/*" multiple hidden data-f="gal"></label>
+    </div>`, {
+    aoAbrir: (form) => montarFotos(form, existente),
     aoEnviar: async (fd) => {
       const it = { ...(existente || { id: db.novoId('p'), t: Date.now(), lon: p.lon, lat: p.lat }), tipo: 'pdi', categoria: fd.get('categoria'), nome: fd.get('nome'), comentario: fd.get('comentario'), nota: +fd.get('nota') || null };
-      const f = fd.get('foto');
-      if (f && f.size) it.foto = await salvarFoto(f);
+      it.fotos = await gravarFotos(fotosDoForm);
+      delete it.foto;
       await salvar(it);
       aviso('PDI salvo');
     },
   });
+}
+
+// ---------- Fotos do PDI (várias) ----------
+export const fotosDe = (it) => it.fotos || (it.foto ? [it.foto] : []);
+let fotosDoForm = [];   // [{id} já salvas | {arquivo} novas]
+async function montarFotos(form, existente) {
+  fotosDoForm = fotosDe(existente || {}).map((id) => ({ id }));
+  const caixa = $('.fotos-form', form);
+  const desenhar = async () => {
+    const htmls = [];
+    for (const [i, f] of fotosDoForm.entries()) {
+      let url = '';
+      if (f.arquivo) url = URL.createObjectURL(f.arquivo);
+      else { const r = await db.get('fotos', f.id); if (r) url = URL.createObjectURL(r.blob); }
+      htmls.push(`<div class="mini-foto"><img src="${url}" alt=""><button type="button" data-rm="${i}">✕</button></div>`);
+    }
+    caixa.innerHTML = htmls.join('');
+    caixa.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => { fotosDoForm.splice(+b.dataset.rm, 1); desenhar(); }));
+  };
+  form.querySelectorAll('[data-f]').forEach((inp) => (inp.onchange = () => {
+    for (const a of inp.files) fotosDoForm.push({ arquivo: a });
+    inp.value = '';
+    desenhar();
+  }));
+  desenhar();
+}
+async function gravarFotos(lista) {
+  const ids = [];
+  for (const f of lista) ids.push(f.id || (await salvarFoto(f.arquivo)));
+  return ids;
 }
 
 async function salvarFoto(arquivo) {
@@ -137,6 +172,7 @@ export async function formAbastecimento(lonlat, existente) {
     <label>Valor total <input name="valor" inputmode="decimal" required value="${existente?.valor ?? ''}"></label></div>
     <div class="duas"><label>Moeda <select name="moeda">${await opcoesMoeda()}</select></label>
     <label>Hodômetro (km) <input name="km" inputmode="numeric" value="${existente?.km ?? ''}"></label></div>
+    <label>Média do painel agora (km/l) <input name="mediaPainel" inputmode="decimal" value="${existente?.mediaPainel ?? ''}" placeholder="ex.: 10,4"></label>
     <label>Combustível</label>
     <div class="chips">${['Gasolina', 'Gasolina aditivada', 'Etanol', 'Nafta Súper', 'Nafta Premium', 'Bencina 93', 'Bencina 95', 'Bencina 97'].map((c) => `<label class="chip"><input type="radio" name="combustivel" value="${c}" ${existente?.combustivel === c ? 'checked' : ''}><span>${c}</span></label>`).join('')}</div>
     <label class="linha"><input type="checkbox" name="cheio" ${existente?.cheio !== false ? 'checked' : ''}> Tanque cheio</label>
@@ -147,7 +183,7 @@ export async function formAbastecimento(lonlat, existente) {
       const litros = num(fd.get('litros')), valor = num(fd.get('valor'));
       if (!litros || valor == null) throw new Error('Informe litros e valor.');
       await db.setCfg('moeda', fd.get('moeda'));
-      const it = await salvar({ ...(existente || { id: db.novoId('a'), t: Date.now(), lon: p.lon, lat: p.lat }), tipo: 'abast', litros, valor, moeda: fd.get('moeda'), km: num(fd.get('km')), combustivel: fd.get('combustivel'), cheio: !!fd.get('cheio'), posto: fd.get('posto'), comentario: fd.get('comentario'), postoPdi: postoPerto?.id || existente?.postoPdi || null });
+      const it = await salvar({ ...(existente || { id: db.novoId('a'), t: Date.now(), lon: p.lon, lat: p.lat }), tipo: 'abast', litros, valor, moeda: fd.get('moeda'), km: num(fd.get('km')), mediaPainel: num(fd.get('mediaPainel')), combustivel: fd.get('combustivel'), cheio: !!fd.get('cheio'), posto: fd.get('posto'), comentario: fd.get('comentario'), postoPdi: postoPerto?.id || existente?.postoPdi || null });
       if (fd.get('confianca')) {
         const pdi = await salvar({ id: db.novoId('p'), t: Date.now(), lon: p.lon, lat: p.lat, tipo: 'pdi', categoria: 'posto', nome: fd.get('posto'), comentario: fd.get('comentario'), nota: null });
         it.postoPdi = pdi.id; await db.put('itens', it);
@@ -220,13 +256,14 @@ export async function abrirItem(id) {
   if (!it) return;
   const { rotuloItem, moeda } = await import('./exportar.js');
   let foto = '';
-  if (it.foto) {
-    const f = await db.get('fotos', it.foto);
-    if (f) foto = `<img class="foto" src="${URL.createObjectURL(f.blob)}" alt="">`;
+  for (const id of fotosDe(it)) {
+    const f = await db.get('fotos', id);
+    if (f) foto += `<img class="foto" src="${URL.createObjectURL(f.blob)}" alt="">`;
   }
+  if (fotosDe(it).length > 1) foto = `<div class="galeria">${foto}</div>`;
   const extra = [];
   if (it.tipo === 'pdi' && it.nota) extra.push('★'.repeat(it.nota));
-  if (it.tipo === 'abast') extra.push(`${it.combustivel || ''} ${it.km ? '| ' + it.km + ' km' : ''} ${it.posto ? '| ' + esc(it.posto) : ''} | ${moeda(it.valor / it.litros, it.moeda)}/L`);
+  if (it.tipo === 'abast') extra.push(`${it.combustivel || ''} ${it.km ? '| ' + it.km + ' km' : ''} ${it.mediaPainel ? '| painel ' + String(it.mediaPainel).replace('.', ',') + ' km/l' : ''} ${it.posto ? '| ' + esc(it.posto) : ''} | ${moeda(it.valor / it.litros, it.moeda)}/L`);
   if (it.tipo === 'pedagio' && it.pagamento) extra.push(esc(it.pagamento));
   folha(rotuloItem(it), `
     ${foto}
@@ -248,7 +285,7 @@ export async function abrirItem(id) {
       $('[data-a=apagar]', form).onclick = async (e) => {
         if (e.target.dataset.ok !== '1') { e.target.dataset.ok = '1'; e.target.textContent = 'Toque de novo para apagar'; return; }
         await db.del('itens', it.id);
-        if (it.foto) await db.del('fotos', it.foto);
+        for (const id of fotosDe(it)) await db.del('fotos', id);
         marcadores.get(it.id)?.remove(); marcadores.delete(it.id);
         aoMudar(); fechar(); aviso('Apagado');
       };

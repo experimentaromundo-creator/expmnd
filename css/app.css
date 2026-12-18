@@ -17,9 +17,11 @@ button { font: inherit; cursor: pointer; }
 .stats { display: flex; gap: 14px; flex: 1; justify-content: flex-end; }
 .st { display: flex; flex-direction: column; align-items: center; line-height: 1; }
 .st b { font-size: 22px; font-variant-numeric: tabular-nums; }
-.st span { font-size: 10px; opacity: .7; margin-top: 3px; text-transform: uppercase; letter-spacing: .5px; }
+.st span { font-size: 11px; line-height: 11px; height: 11px; opacity: .75; margin-top: 4px; text-transform: uppercase; letter-spacing: .5px; font-weight: 600; }
 .st.vel b { font-size: 30px; color: #fff; }
 #painel:not(.gravando) .so-gravando { display: none; }
+#painel.dirigindo .logo { display: none; }
+#painel.dirigindo .stats { justify-content: space-around; }
 .gps { width: 12px; height: 12px; border-radius: 50%; background: #888; flex: none; }
 .gps.bom { background: var(--verde); } .gps.medio { background: #f1c40f; } .gps.ruim { background: var(--vermelho); }
 
@@ -33,7 +35,7 @@ button { font: inherit; cursor: pointer; }
 
 .barra {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 10; background: var(--escuro);
-  padding: 3px 10px max(4px, calc(var(--baixo) - 30px)); display: flex; flex-direction: column; gap: 4px; box-shadow: 0 -2px 8px #0005;
+  padding: 3px 10px max(2px, calc(var(--baixo) - 34px)); display: flex; flex-direction: column; gap: 4px; box-shadow: 0 -2px 8px #0005;
 }
 .acoes-rapidas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .acoes-rapidas button {
@@ -172,3 +174,11 @@ h3 { margin: 8px 0 0; font-size: 15px; }
 .flutuantes button.txt { font-weight: 800; font-size: 16px; color: var(--escuro); }
 .banner-manobra .mb-linha { display: flex; align-items: baseline; gap: 6px; }
 .mb-chegada { display: flex; gap: 12px; margin-top: 6px; padding-top: 6px; border-top: 1px solid #ffffff30; font-size: 15px; font-weight: 600; color: var(--creme); flex-wrap: wrap; }
+
+#btn-zoom.ativo { background: var(--laranja); }
+.fotos-form { display: flex; gap: 6px; flex-wrap: wrap; }
+.mini-foto { position: relative; width: 72px; height: 72px; }
+.mini-foto img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
+.mini-foto button { position: absolute; top: -6px; right: -6px; border: 0; background: var(--vermelho); color: #fff; border-radius: 50%; width: 22px; height: 22px; font-size: 11px; padding: 0; }
+.galeria { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.galeria .foto { flex: 0 0 85%; scroll-snap-align: start; }

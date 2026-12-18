@@ -11,7 +11,7 @@ export function rotuloItem(it) {
   const t = TIPOS[it.tipo];
   if (it.tipo === 'radar') return `Radar ${it.limite} km/h${it.movel ? ' (móvel)' : ''}`;
   if (it.tipo === 'pedagio') return `Pedágio ${it.nome || ''} ${moeda(it.valor, it.moeda)}`.trim();
-  if (it.tipo === 'abast') return `Abastecimento ${fmt(it.litros)} L, ${moeda(it.valor, it.moeda)}`;
+  if (it.tipo === 'abast') return `Abastecimento ${fmt(it.litros)} L, ${moeda(it.valor, it.moeda)}${it.mediaPainel ? `, painel ${fmt(it.mediaPainel)} km/l` : ''}`;
   if (it.tipo === 'parada') return `Parada: ${it.motivo}`;
   return `${t?.rotulo || 'PDI'}: ${it.nome || ''}`;
 }
