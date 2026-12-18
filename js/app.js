@@ -502,9 +502,11 @@ function telaSincronia() {
   if (!st.logado) {
     folha('Entrar para sincronizar', `
       <p class="dica">Use a mesma conta no iPhone e no iPad. Tudo o que for gravado sem internet sobe sozinho quando o sinal voltar.</p>
-      <label>E-mail <input name="email" type="email" autocomplete="username" required></label>
-      <label>Senha <input name="senha" type="password" autocomplete="current-password" required></label>`, {
+      <label>E-mail <input name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+      <label>Senha <input name="senha" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+      <label class="linha"><input type="checkbox" data-a="ver"> Mostrar senha</label>`, {
       botao: 'Entrar',
+      aoAbrir: (form) => { $('[data-a=ver]', form).onchange = (e) => { $('[name=senha]', form).type = e.target.checked ? 'text' : 'password'; }; },
       aoEnviar: async (fd) => { await S.entrar(fd.get('email'), fd.get('senha')); aviso('Conectado. Sincronizando...'); },
     });
     return;

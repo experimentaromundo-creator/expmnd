@@ -28,8 +28,14 @@ export async function iniciar(aoReceber) {
 let receberCallback = () => {};
 
 export async function entrar(email, senha) {
+  // teclado do Android costuma pôr maiúscula ou espaço no fim
+  email = String(email || '').trim().toLowerCase();
+  senha = String(senha || '').replace(/[\s\u200B]+$/, '').replace(/^[\s\u200B]+/, '');
   const { error } = await sb.auth.signInWithPassword({ email, password: senha });
-  if (error) throw new Error(error.message === 'Invalid login credentials' ? 'E-mail ou senha incorretos.' : error.message);
+  if (error) {
+    const msg = error.message || String(error);
+    throw new Error(/invalid login credentials/i.test(msg) ? `E-mail ou senha incorretos (${email}). Confira com "Mostrar senha".` : 'Erro ao entrar: ' + msg);
+  }
   await db.setCfg('ultimoPull', null); // primeira vez: baixa tudo
   agendar(0);
 }
