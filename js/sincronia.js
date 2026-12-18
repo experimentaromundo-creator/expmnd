@@ -28,9 +28,6 @@ export async function iniciar(aoReceber) {
 let receberCallback = () => {};
 
 export async function entrar(email, senha) {
-  // teclado do Android costuma pôr maiúscula ou espaço no fim
-  email = String(email || '').trim().toLowerCase();
-  senha = String(senha || '').replace(/[\s\u200B]+$/, '').replace(/^[\s\u200B]+/, '');
   const { error } = await sb.auth.signInWithPassword({ email, password: senha });
   if (error) {
     const msg = error.message || String(error);
