@@ -6,6 +6,8 @@ import * as I from './itens.js';
 import * as Rt from './rota.js';
 import * as X from './exportar.js';
 import * as S from './sincronia.js';
+import * as A from './agencia.js';
+import { baixar as baixarAgencia } from './conteudo.js';
 import { $, folha, aviso, bipe, esc, num, fecharFolha } from './ui.js';
 
 let seguir = true;            // mapa acompanha o carro
@@ -90,7 +92,20 @@ async function iniciar() {
   S.aoAtualizar(desenharNuvem);
   S.iniciar(async () => { await I.desenharTodos(); I.invalidarRadares(); });
   desenharNuvem(S.status);
+  iniciarAgencia();
   $('#manobra').ondblclick = () => { navegando = false; $('#manobra').hidden = true; aviso('Navegação encerrada. A gravação continua.'); };
+}
+
+// Área Agência: só consulta. Baixa depois que a sincronia das gravações termina, e um erro nela não chega aqui.
+function iniciarAgencia() {
+  let seguia = null; // se o mapa acompanhava o carro antes de abrir os PDIs
+  const buscar = async (agora) => { if (S.status.logado && navigator.onLine && (await baixarAgencia(S.cliente(), { agora }))) A.atualizar(); };
+  A.iniciar({
+    aoAbrir: () => buscar(true),
+    abrirMapa: () => { seguia ??= seguir; seguir = false; $('#btn-centro').classList.add('solto'); },
+    aoFechar: () => { if (seguia) { seguir = true; $('#btn-centro').classList.remove('solto'); if (G.estado.pos) seguirCarro(G.estado.pos); } seguia = null; },
+  });
+  S.aoAtualizar((s) => { if (!s.sincronizando && !s.erro) buscar(false); });
 }
 
 function tentar(fn) { try { const r = fn(); if (r?.catch) r.catch((e) => aviso(e.message, 'erro')); } catch (e) { aviso(e.message, 'erro'); } }
@@ -253,6 +268,7 @@ function menuLugar(ll) {
 function menu() {
   folha('EXPMND', `
     <div class="lista-menu">
+      <button type="button" class="ag-menu" data-a="agencia"><span><b>🎬 Agência</b><small>Fichas, gravação, PDIs e reuniões</small></span><span aria-hidden="true">›</span></button>
       <button type="button" data-a="rota">🧭 Traçar rota</button>
       <button type="button" data-a="offline">⬇️ Mapas offline</button>
       <button type="button" data-a="viagens">🛣️ Trechos gravados</button>
@@ -264,7 +280,7 @@ function menu() {
     semBotao: true,
     aoAbrir: (form, fechar) => form.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
       fechar();
-      ({ rota: () => planejar(rotaAtual?.pontos?.slice(1) || []), offline: telaOffline, viagens: telaViagens, lugares: telaLugares, backup: telaBackup, sobre: telaSobre, sinc: telaSincronia })[b.dataset.a]();
+      ({ agencia: A.abrir, rota: () => planejar(rotaAtual?.pontos?.slice(1) || []), offline: telaOffline, viagens: telaViagens, lugares: telaLugares, backup: telaBackup, sobre: telaSobre, sinc: telaSincronia })[b.dataset.a]();
     })),
   });
 }
