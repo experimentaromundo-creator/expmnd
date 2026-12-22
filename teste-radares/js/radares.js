@@ -1,5 +1,5 @@
 // Radares das bases públicas: aviso à frente, pergunta "tem ou não tem?" ao passar e pontos no mapa.
-// A base (dados/radares-br.json) fica no aparelho e funciona sem internet. A resposta vira um item
+// A base (dados/radares.json) fica no aparelho e funciona sem internet. A resposta vira um item
 // do tipo radar, com existe true ou false, e sincroniza como os outros registros.
 import * as db from './db.js';
 import * as I from './itens.js';
@@ -10,6 +10,7 @@ const AVISO_M = 600;        // começa a avisar
 const PASSOU_M = 50;        // chegou ao ponto: pergunta
 const ESQUECE_M = 1500;     // longe o bastante para avisar e perguntar de novo na próxima passagem
 const MESMO_M = 150;        // resposta ou marcação a esta distância vale para o radar da base
+const APROX_M = 400;         // o mesmo, para ponto calculado pelo quilômetro da estrada (posição aproximada)
 const PERGUNTA_MS = 20000;  // a pergunta some sozinha
 const CELA = 0.02;          // grade de busca, cerca de 2 km
 
@@ -25,7 +26,7 @@ export async function carregar(m) {
   mapa = m;
   opcoes.avisar = await db.cfg('radarBaseAvisar', true);
   opcoes.perguntar = await db.cfg('radarBasePerguntar', true);
-  const r = await fetch('../dados/radares-br.json');
+  const r = await fetch('../dados/radares.json');
   if (!r.ok) throw new Error('HTTP ' + r.status);
   usarBase(await r.json());
   await desenhar();
@@ -36,7 +37,7 @@ export function usarBase(j) {
     gerado: j.gerado,
     lista: j.r.map(([la, lo, v, dir, tipo, f], i) => ({
       id: 'b' + i, lat: la / 1e5, lon: lo / 1e5, limite: v || null, sentido: dir < 0 ? null : dir,
-      media: !!(tipo & 1), desativado: !!(tipo & 2), fonte: j.fontes[f], daBase: true,
+      media: !!(tipo & 1), desativado: !!(tipo & 2), aprox: !!(tipo & 4), fonte: j.fontes[f], daBase: true,
     })),
   };
   grade = new Map();
@@ -66,9 +67,10 @@ function basePerto(pos) {
 // O que já sabemos deste radar da base: 'tem', 'nao' ou null (a confirmar).
 // "Não tem" vale só para o sentido em que foi respondido: na outra pista pode haver um.
 function resposta(b, proprios, rumo) {
+  const raio = b.aprox ? APROX_M : MESMO_M;
   let nao = false;
   for (const it of proprios) {
-    if (Math.abs(it.lat - b.lat) > 0.002 || dist([it.lon, it.lat], [b.lon, b.lat]) > MESMO_M) continue;
+    if (Math.abs(it.lat - b.lat) > 0.004 || dist([it.lon, it.lat], [b.lon, b.lat]) > raio) continue;
     if (it.sentido != null && b.sentido != null && difAng(it.sentido, b.sentido) > 90) continue;
     if (it.existe !== false) return 'tem';
     if (rumo == null || it.rumo == null || difAng(it.rumo, rumo) <= 90) nao = true;
@@ -153,7 +155,7 @@ function mostrarCartao(html, ms) {
 
 export function perguntar(b) {
   const el = mostrarCartao(`
-    <p>📷 Radar${b.limite ? ` de <b>${b.limite} km/h</b>` : ''} aqui?</p>
+    <p>📷 Radar${b.limite ? ` de <b>${b.limite} km/h</b>` : ''} ${b.aprox ? 'por aqui' : 'aqui'}?</p>
     <div class="pr-botoes"><button type="button" class="pr-tem" data-a="tem">✓ Tem</button><button type="button" class="pr-nao" data-a="nao">✕ Não tem</button></div>
     ${b.limite ? '<button type="button" class="pr-outra" data-a="outra">Tem, mas a velocidade é outra</button>' : ''}`, PERGUNTA_MS);
   $('[data-a=tem]', el).onclick = () => (b.limite ? anotar(b, true) : escolherVelocidade(b));
@@ -221,7 +223,7 @@ async function abrirDaBase(b) {
   const proprios = await I.radaresProprios();
   const negado = resposta(b, proprios, null) === 'nao';
   folha(`Radar${b.limite ? ` ${b.limite} km/h` : ''} ${negado ? '(vocês disseram que não tem)' : 'a confirmar'}`, `
-    <p class="dica">Fonte: ${esc(b.fonte.replaceAll('+', ', '))}${b.desativado ? '. Consta como desativado ou com aferição vencida.' : ''}${b.media ? '. Trecho de velocidade média.' : ''}</p>
+    <p class="dica">Fonte: ${esc(b.fonte.replaceAll('+', ', '))}${b.desativado ? '. Consta como desativado ou com aferição vencida.' : ''}${b.media ? '. Trecho de velocidade média.' : ''}${b.aprox ? '. Posição aproximada, calculada pelo quilômetro da estrada.' : ''}</p>
     <div class="acoes">
       <button type="button" class="btn-principal" data-a="tem">✓ Tem</button>
       ${negado ? '<button type="button" class="btn-secundario" data-a="limpar">Voltar a perguntar</button>' : '<button type="button" class="btn-secundario" data-a="nao">✕ Não tem</button>'}
@@ -229,7 +231,7 @@ async function abrirDaBase(b) {
     semBotao: true,
     aoAbrir: (form, fechar) => {
       const limpar = async () => {
-        for (const it of proprios) if (it.existe === false && dist([it.lon, it.lat], [b.lon, b.lat]) <= MESMO_M) await I.remover(it.id);
+        for (const it of proprios) if (it.existe === false && dist([it.lon, it.lat], [b.lon, b.lat]) <= (b.aprox ? APROX_M : MESMO_M)) await I.remover(it.id);
       };
       $('[data-a=tem]', form).onclick = async () => { await limpar(); fechar(); if (b.limite) anotar(b, true); else escolherVelocidade(b); };
       const n = $('[data-a=nao]', form), l = $('[data-a=limpar]', form);
@@ -246,9 +248,10 @@ export async function tela() {
   folha('Radares', `
     <label class="linha"><input type="checkbox" name="avisar" ${opcoes.avisar ? 'checked' : ''}> Avisar dos radares que ainda não confirmamos</label>
     <label class="linha"><input type="checkbox" name="perguntar" ${opcoes.perguntar ? 'checked' : ''}> Perguntar "tem ou não tem?" ao passar</label>
-    <p>${base.lista.length.toLocaleString('pt-BR')} pontos na base do Brasil${base.gerado ? `, de ${base.gerado.split('-').reverse().join('/')}` : ''}. Nossos: ${proprios.length - nao} com radar e ${nao} sem radar.</p>
+    <p>${base.lista.length.toLocaleString('pt-BR')} pontos na base (Brasil, Argentina, Chile, Paraguai e Uruguai)${base.gerado ? `, de ${base.gerado.split('-').reverse().join('/')}` : ''}. Nossos: ${proprios.length - nao} com radar e ${nao} sem radar.</p>
     <p class="dica">Os radares que vocês marcaram ou confirmaram sempre avisam. A placa da via vale mais que o app. Quem dirige não toca na tela.</p>
-    <p class="dica">Dados: ANTT, DNIT, PRF, Inmetro, DERs, Detrans, prefeituras e © colaboradores do OpenStreetMap, reunidos pelo projeto Pardal (licença ODbL).</p>`, {
+    <p class="dica">Brasil: ANTT, DNIT, PRF, Inmetro, DERs, Detrans e prefeituras, reunidos em boa parte pelo projeto Pardal. Argentina: ANSV (CC BY 4.0). Uruguai: MTOP. Todos os países: © colaboradores do OpenStreetMap. Licença da base: ODbL.</p>
+    <p class="dica">No Chile e no Paraguai a base é pequena, e radar móvel não aparece em nenhum país. Achou um que faltava? Use o botão Radar.</p>`, {
     semBotao: true,
     aoAbrir: (form) => {
       $('[name=avisar]', form).onchange = (e) => { opcoes.avisar = e.target.checked; db.setCfg('radarBaseAvisar', opcoes.avisar); };
