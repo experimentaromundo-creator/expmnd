@@ -3,6 +3,7 @@ import * as db from './db.js';
 import * as M from './mapa.js';
 import * as G from './gravacao.js';
 import * as I from './itens.js';
+import * as Rd from './radares.js';
 import * as Rt from './rota.js';
 import * as X from './exportar.js';
 import * as S from './sincronia.js';
@@ -43,8 +44,9 @@ async function iniciar() {
 
   const ultima = await db.cfg('ultimaPos', null);
   await M.iniciar('mapa', ultima);
-  I.ligarMapa(M.map, () => I.invalidarRadares());
+  I.ligarMapa(M.map, () => { I.invalidarRadares(); Rd.desenhar(); });
   await I.desenharTodos();
+  Rd.carregar(M.map).catch(() => aviso('A base de radares não carregou. Abra o app uma vez com internet.', 'erro'));
   M.guardarFontes();
 
   const eu = document.createElement('div'); eu.className = 'eu';
@@ -88,7 +90,7 @@ async function iniciar() {
   $('#btn-offline').onclick = telaOffline;
   $('#nuvem').onclick = telaSincronia;
   S.aoAtualizar(desenharNuvem);
-  S.iniciar(async () => { await I.desenharTodos(); I.invalidarRadares(); });
+  S.iniciar(async () => { await I.desenharTodos(); I.invalidarRadares(); await Rd.desenhar(); });
   desenharNuvem(S.status);
   $('#manobra').ondblclick = () => { navegando = false; $('#manobra').hidden = true; aviso('Navegação encerrada. A gravação continua.'); };
 }
@@ -115,17 +117,18 @@ async function aoPosicionar(pos, erro) {
   if (G.estado.viagem) M.desenhar('trilha', G.estado.coords);
   if (Date.now() - ultimaGravacaoPos > 60000) { ultimaGravacaoPos = Date.now(); db.setCfg('ultimaPos', [pos.lon, pos.lat]); }
 
-  // Radar à frente
-  const rp = await I.radarProximo(pos);
+  // Radar à frente e, ao passar por um da base, a pergunta "tem ou não tem?"
+  const rp = await Rd.analisar(pos);
   const ban = $('#radar');
-  if (rp) {
-    const kmh = (pos.vel || 0) * 3.6;
-    const acima = kmh > rp.radar.limite + 2;
+  if (rp.radar) {
+    const { limite, d, daBase } = rp.radar;
+    const acima = limite && (pos.vel || 0) * 3.6 > limite + 2;
     ban.hidden = false;
-    ban.className = 'banner-radar' + (acima ? ' acima' : '');
-    ban.innerHTML = `📷 <b>${rp.radar.limite}</b> km/h a ${Math.round(rp.radar.d / 10) * 10} m${acima ? ' · REDUZA' : ''}`;
+    ban.className = 'banner-radar' + (acima ? ' acima' : daBase ? ' a-confirmar' : '');
+    ban.innerHTML = `📷 ${limite ? `<b>${limite}</b> km/h` : 'Radar'} a ${Math.round(d / 10) * 10} m${acima ? ' · REDUZA' : daBase ? ' <small>a confirmar</small>' : ''}`;
     if (rp.novo) bipe(3, 990);
   } else ban.hidden = true;
+  if (rp.pergunta) Rd.perguntar(rp.pergunta);
 
   // Navegação dentro do app
   if (navegando && rotaAtual) {
@@ -257,6 +260,7 @@ function menu() {
       <button type="button" data-a="offline">⬇️ Mapas offline</button>
       <button type="button" data-a="viagens">🛣️ Trechos gravados</button>
       <button type="button" data-a="lugares">📍 Nossos lugares (PDIs)</button>
+      <button type="button" data-a="radares">📷 Radares</button>
       <button type="button" data-a="sinc">🔄 Sincronia iPhone e iPad</button>
       <button type="button" data-a="backup">💾 Backup em arquivo</button>
       <button type="button" data-a="sobre">ℹ️ Como usar</button>
@@ -264,7 +268,7 @@ function menu() {
     semBotao: true,
     aoAbrir: (form, fechar) => form.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
       fechar();
-      ({ rota: () => planejar(rotaAtual?.pontos?.slice(1) || []), offline: telaOffline, viagens: telaViagens, lugares: telaLugares, backup: telaBackup, sobre: telaSobre, sinc: telaSincronia })[b.dataset.a]();
+      ({ rota: () => planejar(rotaAtual?.pontos?.slice(1) || []), offline: telaOffline, viagens: telaViagens, lugares: telaLugares, radares: Rd.tela, backup: telaBackup, sobre: telaSobre, sinc: telaSincronia })[b.dataset.a]();
     })),
   });
 }
@@ -434,7 +438,7 @@ async function abrirViagem(id) {
     M.map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 60 });
   }
   const r = G.resumo(v);
-  const itens = await db.porIndice('itens', 'viagem', id);
+  const itens = (await db.porIndice('itens', 'viagem', id)).filter((i) => i.existe !== false);
   const conta = (t) => itens.filter((i) => i.tipo === t).length;
   folha(v.nome, `
     <div class="resumo">
@@ -468,7 +472,7 @@ async function abrirViagem(id) {
 
 // ---------- Lugares ----------
 async function telaLugares() {
-  const itens = (await db.all('itens')).filter((i) => i.tipo !== 'parada').sort((a, b) => b.t - a.t);
+  const itens = (await db.all('itens')).filter((i) => i.tipo !== 'parada' && i.existe !== false).sort((a, b) => b.t - a.t);
   const mostrarParadas = await db.cfg('mostrarParadas', false);
   folha('Nossos lugares', `
     <label class="linha"><input type="checkbox" name="paradas" ${mostrarParadas ? 'checked' : ''}> Mostrar paradas no mapa</label>
@@ -560,11 +564,11 @@ function telaSobre() {
       <li><b>Gravar:</b> toque em Gravar. Deixe no suporte com a tela ligada. Ao finalizar, o app pergunta o consumo médio.</li>
       <li><b>Marcar:</b> os botões de baixo marcam onde você está. Para marcar outro lugar, segure o dedo no mapa.</li>
       <li><b>Paradas:</b> se o carro ficar parado uns 4 minutos durante a gravação, o app pergunta por quê e já abre o PDI certo.</li>
-      <li><b>Radar:</b> com o GPS ligado, o app apita ao se aproximar de um radar marcado à frente e fica vermelho se estiver acima da velocidade.</li>
+      <li><b>Radar:</b> com o GPS ligado, o app apita ao se aproximar de um radar à frente e fica vermelho se estiver acima da velocidade. Ao passar por um radar da base pública, toque em <b>Tem</b> ou <b>Não tem</b>. Se houver um radar que o app não avisou, toque em Radar para marcar.</li>
       <li><b>Offline:</b> antes de ficar sem sinal, baixe o trajeto em Menu &gt; Mapas offline. A gravação funciona sem internet.</li>
       <li><b>Backup:</b> salve todo dia no iCloud Drive em Menu &gt; Backup.</li>
     </ol>
-    <p class="dica">Mapa © OpenStreetMap, OpenMapTiles, OpenFreeMap. Satélite © Esri. Rotas: OSRM. Busca: Nominatim.</p>`, { semBotao: true });
+    <p class="dica">Mapa © OpenStreetMap, OpenMapTiles, OpenFreeMap. Satélite © Esri. Rotas: OSRM. Busca: Nominatim. Radares: projeto Pardal (ODbL).</p>`, { semBotao: true });
 }
 
 iniciar().catch((e) => { console.error(e); aviso('Erro ao abrir: ' + e.message, 'erro'); });

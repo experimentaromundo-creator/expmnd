@@ -35,7 +35,7 @@ function local(lonlat) {
   return { lon: estado.pos.lon, lat: estado.pos.lat };
 }
 
-async function salvar(it) {
+export async function salvar(it) {
   it.viagem = it.viagem ?? estado.viagem?.id ?? null;
   it.editado = Date.now();
   await db.put('itens', it);
@@ -63,7 +63,7 @@ export function formRadar(lonlat, existente) {
     <label>Comentário <textarea name="comentario" rows="2">${esc(existente?.comentario || '')}</textarea></label>`, {
     aoEnviar: async (fd) => {
       const limite = num(fd.get('outro')) || +fd.get('limite');
-      await salvar({ ...(existente || { id: db.novoId('r'), t: Date.now(), lon: p.lon, lat: p.lat }), tipo: 'radar', limite, movel: !!fd.get('movel'), comentario: fd.get('comentario') });
+      await salvar({ ...(existente || { id: db.novoId('r'), t: Date.now(), lon: p.lon, lat: p.lat }), tipo: 'radar', ...(existente?.base ? { existe: true } : {}), limite, movel: !!fd.get('movel'), comentario: fd.get('comentario') });
       aviso(`Radar de ${limite} km/h salvo`);
     },
   });
@@ -242,10 +242,11 @@ export async function desenharTodos() {
 export function desenharItem(it) {
   if (!mapa) return;
   marcadores.get(it.id)?.remove();
+  if (it.existe === false) return; // respondido "não tem": aparece apagado na camada da base
   const el = document.createElement('button');
   el.className = 'marcador m-' + it.tipo;
   el.textContent = iconeItem(it);
-  if (it.tipo === 'radar') el.dataset.lim = it.limite;
+  if (it.tipo === 'radar') el.dataset.lim = it.limite ?? '?';
   el.onclick = (e) => { e.stopPropagation(); abrirItem(it.id); };
   const mk = new maplibregl.Marker({ element: el }).setLngLat([it.lon, it.lat]).addTo(mapa);
   marcadores.set(it.id, mk);
@@ -293,26 +294,15 @@ export async function abrirItem(id) {
   });
 }
 
-// ---------- Alerta de radar ----------
-const avisados = new Map();
+// ---------- Radares marcados ou respondidos por nós (o aviso fica em radares.js) ----------
 let radaresCache = [], cacheEm = 0;
-export async function radarProximo(pos) {
+export async function radaresProprios() {
   if (Date.now() - cacheEm > 15000) { radaresCache = (await db.all('itens')).filter((i) => i.tipo === 'radar'); cacheEm = Date.now(); }
-  let melhor = null;
-  for (const r of radaresCache) {
-    const d = dist([pos.lon, pos.lat], [r.lon, r.lat]);
-    if (d > 600) { if (d > 1500) avisados.delete(r.id); continue; }
-    // só avisa radar à frente (rumo do carro), quando o GPS informa o rumo
-    if (pos.rumo != null && pos.vel > 3 && d > 60) {
-      const ang = (Math.atan2((r.lon - pos.lon) * Math.cos((pos.lat * Math.PI) / 180), r.lat - pos.lat) * 180) / Math.PI;
-      const dif = Math.abs((((ang - pos.rumo) % 360) + 540) % 360 - 180);
-      if (dif > 50) continue;
-    }
-    if (!melhor || d < melhor.d) melhor = { ...r, d };
-  }
-  if (!melhor) return null;
-  const novo = !avisados.has(melhor.id);
-  avisados.set(melhor.id, true);
-  return { radar: melhor, novo };
+  return radaresCache;
 }
 export function invalidarRadares() { cacheEm = 0; }
+export async function remover(id) {
+  await db.del('itens', id);
+  marcadores.get(id)?.remove(); marcadores.delete(id);
+  aoMudar();
+}

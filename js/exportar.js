@@ -9,7 +9,7 @@ const nomeArquivo = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[
 
 export function rotuloItem(it) {
   const t = TIPOS[it.tipo];
-  if (it.tipo === 'radar') return `Radar ${it.limite} km/h${it.movel ? ' (móvel)' : ''}`;
+  if (it.tipo === 'radar') return `Radar ${it.limite ? it.limite + ' km/h' : 'sem velocidade'}${it.movel ? ' (móvel)' : ''}`;
   if (it.tipo === 'pedagio') return `Pedágio ${it.nome || ''} ${moeda(it.valor, it.moeda)}`.trim();
   if (it.tipo === 'abast') return `Abastecimento ${fmt(it.litros)} L, ${moeda(it.valor, it.moeda)}${it.mediaPainel ? `, painel ${fmt(it.mediaPainel)} km/l` : ''}`;
   if (it.tipo === 'parada') return `Parada: ${it.motivo}`;
@@ -23,7 +23,7 @@ export function moeda(v, m = 'BRL') {
 
 export async function gerarGPX(v) {
   const pts = (await db.porIndice('pontos', 'viagem', v.id)).sort((a, b) => a.t - b.t);
-  const itens = await db.porIndice('itens', 'viagem', v.id);
+  const itens = (await db.porIndice('itens', 'viagem', v.id)).filter((i) => i.existe !== false);
   const wpts = itens.map((it) => `  <wpt lat="${it.lat}" lon="${it.lon}"><time>${iso(it.t)}</time><name>${esc(rotuloItem(it))}</name>${it.comentario ? `<desc>${esc(it.comentario)}</desc>` : ''}<type>${esc(it.tipo === 'pdi' ? it.categoria : it.tipo)}</type></wpt>`).join('\n');
   const trk = pts.map((p) => `      <trkpt lat="${p.lat}" lon="${p.lon}">${p.alt != null ? `<ele>${p.alt.toFixed(1)}</ele>` : ''}<time>${iso(p.t)}</time>${p.vel != null ? `<extensions><speed>${p.vel.toFixed(2)}</speed></extensions>` : ''}</trkpt>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -38,7 +38,7 @@ ${trk}
 
 export async function gerarResumo(v) {
   const r = resumo(v);
-  const itens = (await db.porIndice('itens', 'viagem', v.id)).sort((a, b) => a.t - b.t);
+  const itens = (await db.porIndice('itens', 'viagem', v.id)).filter((i) => i.existe !== false).sort((a, b) => a.t - b.t);
   const soma = (tipo) => {
     const por = {};
     for (const it of itens.filter((i) => i.tipo === tipo)) por[it.moeda || 'BRL'] = (por[it.moeda || 'BRL'] || 0) + (+it.valor || 0);
