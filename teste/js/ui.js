@@ -16,7 +16,7 @@ export function folha(titulo, html, { aoAbrir, aoEnviar, botao = 'Salvar', semBo
       ${semBotao ? '' : `<button type="submit" class="btn-principal">${esc(botao)}</button>`}
     </form>`;
   fundo.hidden = false;
-  requestAnimationFrame(() => el.classList.add('aberta'));
+  requestAnimationFrame(() => { if (fecharAtual === fechar) el.classList.add('aberta'); }); // fechada antes de aparecer: não reabre
   const fechar = () => {
     el.classList.remove('aberta'); fundo.hidden = true; fecharAtual = null;
     if (aoFechar) aoFechar();
