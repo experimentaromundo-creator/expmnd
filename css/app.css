@@ -12,16 +12,21 @@ button { font: inherit; cursor: pointer; }
   position: fixed; top: 0; left: 0; right: 0; z-index: 10;
   padding: calc(var(--topo) + 16px) 12px 8px; background: var(--escuro); color: var(--creme);
   display: flex; align-items: center; gap: 12px; box-shadow: 0 2px 8px #0005;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
 .logo { height: 38px; flex: none; }
 .stats { display: flex; gap: 14px; flex: 1; justify-content: flex-end; }
-.st { display: flex; flex-direction: column; align-items: center; line-height: 1; }
-.st b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.st { display: flex; flex-direction: column; align-items: center; line-height: 1; white-space: nowrap; }
+/* os quatro números têm sempre o mesmo tamanho: o maior em que "120", "1.234,5", "12h 05m" e "108" cabem juntos na largura da tela */
+.st b { font-size: min(30px, calc((100vw - 94px) / 12.6)); font-variant-numeric: tabular-nums; }
 .st span { font-size: 11px; line-height: 11px; height: 11px; opacity: .75; margin-top: 4px; text-transform: uppercase; letter-spacing: .5px; font-weight: 600; }
-.st.vel b { font-size: 30px; color: #fff; }
+.st.vel b { color: #fff; }
 #painel:not(.gravando) .so-gravando { display: none; }
 #painel.dirigindo .logo { display: none; }
 #painel.dirigindo .stats { justify-content: space-around; }
+/* gravando: colunas fixas, para nada sair do lugar quando os números crescem */
+#painel.gravando { gap: 8px; }
+#painel.gravando .stats { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 4fr) minmax(0, 4.8fr) minmax(0, 2fr); gap: 6px; }
 .gps { width: 12px; height: 12px; border-radius: 50%; background: #888; flex: none; }
 .gps.bom { background: var(--verde); } .gps.medio { background: #f1c40f; } .gps.ruim { background: var(--vermelho); }
 
@@ -64,6 +69,7 @@ button { font: inherit; cursor: pointer; }
 
 /* iPad deitado: barra à direita para sobrar mapa */
 @media (min-width: 900px) and (orientation: landscape) {
+  #painel.gravando .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } /* a média fica fora da barra da direita */
   .barra { left: auto; top: 0; width: 120px; padding-top: calc(var(--topo) + 84px); justify-content: flex-end; }
   .acoes-rapidas { grid-template-columns: 1fr; }
   .gravar { font-size: 15px; padding: 12px 6px; gap: 6px; }
