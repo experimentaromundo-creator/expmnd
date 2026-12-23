@@ -7,6 +7,7 @@ const LOTE = 500; // pontos da trilha por lote
 let sb = null, rodando = false, timer = null;
 const ouvintes = [];
 export function aoAtualizar(fn) { ouvintes.push(fn); }
+export const cliente = () => sb; // conexão já autenticada, usada pela área Agência só para ler
 const avisar = (s) => ouvintes.forEach((f) => f(s));
 
 export const status = { configurado: !!(SUPABASE_URL && SUPABASE_CHAVE), logado: false, email: null, ultima: null, pendentes: 0, erro: null, sincronizando: false };

@@ -7,6 +7,8 @@ import * as Rd from './radares.js';
 import * as Rt from './rota.js';
 import * as X from './exportar.js';
 import * as S from './sincronia.js';
+import * as A from './agencia.js';
+import { baixar as baixarAgencia } from './conteudo.js';
 import { $, folha, aviso, bipe, esc, num, fecharFolha } from './ui.js';
 
 let seguir = true;            // mapa acompanha o carro
@@ -68,7 +70,7 @@ async function iniciar() {
   setInterval(atualizarPainel, 1000);
 
   $('#btn-gravar').onclick = clicarGravar;
-  $('#btn-radar').onclick = () => tentar(() => I.formRadar());
+  $('#btn-radar').onclick = () => tentar(() => Rd.marcar(G.estado.pos));
   $('#btn-pdi').onclick = () => tentar(() => I.formPDI());
   $('#btn-pedagio').onclick = () => tentar(() => I.formPedagio());
   $('#btn-abast').onclick = () => tentar(() => I.formAbastecimento());
@@ -92,7 +94,20 @@ async function iniciar() {
   S.aoAtualizar(desenharNuvem);
   S.iniciar(async () => { await I.desenharTodos(); I.invalidarRadares(); await Rd.desenhar(); });
   desenharNuvem(S.status);
+  iniciarAgencia();
   $('#manobra').ondblclick = () => { navegando = false; $('#manobra').hidden = true; aviso('Navegação encerrada. A gravação continua.'); };
+}
+
+// Área Agência: só consulta. Baixa depois que a sincronia das gravações termina, e um erro nela não chega aqui.
+function iniciarAgencia() {
+  let seguia = null; // se o mapa acompanhava o carro antes de abrir os PDIs
+  const buscar = async (agora) => { if (S.status.logado && navigator.onLine && (await baixarAgencia(S.cliente(), { agora }))) A.atualizar(); };
+  A.iniciar({
+    aoAbrir: () => buscar(true),
+    abrirMapa: () => { seguia ??= seguir; seguir = false; $('#btn-centro').classList.add('solto'); },
+    aoFechar: () => { if (seguia) { seguir = true; $('#btn-centro').classList.remove('solto'); if (G.estado.pos) seguirCarro(G.estado.pos); } seguia = null; },
+  });
+  S.aoAtualizar((s) => { if (!s.sincronizando && !s.erro) buscar(false); });
 }
 
 function tentar(fn) { try { const r = fn(); if (r?.catch) r.catch((e) => aviso(e.message, 'erro')); } catch (e) { aviso(e.message, 'erro'); } }
@@ -125,8 +140,8 @@ async function aoPosicionar(pos, erro) {
     const acima = limite && (pos.vel || 0) * 3.6 > limite + 2;
     ban.hidden = false;
     ban.className = 'banner-radar' + (acima ? ' acima' : daBase ? ' a-confirmar' : '');
-    ban.innerHTML = `📷 ${limite ? `<b>${limite}</b> km/h` : 'Radar'} a ${Math.round(d / 10) * 10} m${acima ? ' · REDUZA' : daBase ? ' <small>a confirmar</small>' : ''}`;
-    if (rp.novo) bipe(3, 990);
+    ban.innerHTML = `📷 ${limite ? `<b>${limite}</b> km/h` : 'Radar'} a ${Math.round(d / 10) * 10} m${acima ? ' · REDUZA' : ''}${limite ? '' : ' <small>velocidade não informada</small>'}${daBase && !acima ? ' <small>a confirmar</small>' : ''}`;
+    if (rp.novo) { bipe(3, 990); Rd.falar(rp.radar); }
   } else ban.hidden = true;
   if (rp.pergunta) Rd.perguntar(rp.pergunta);
 
@@ -256,6 +271,7 @@ function menuLugar(ll) {
 function menu() {
   folha('EXPMND', `
     <div class="lista-menu">
+      <button type="button" class="ag-menu" data-a="agencia"><span><b>🎬 Agência</b><small>Fichas, gravação, PDIs e reuniões</small></span><span aria-hidden="true">›</span></button>
       <button type="button" data-a="rota">🧭 Traçar rota</button>
       <button type="button" data-a="offline">⬇️ Mapas offline</button>
       <button type="button" data-a="viagens">🛣️ Trechos gravados</button>
@@ -268,7 +284,7 @@ function menu() {
     semBotao: true,
     aoAbrir: (form, fechar) => form.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
       fechar();
-      ({ rota: () => planejar(rotaAtual?.pontos?.slice(1) || []), offline: telaOffline, viagens: telaViagens, lugares: telaLugares, radares: Rd.tela, backup: telaBackup, sobre: telaSobre, sinc: telaSincronia })[b.dataset.a]();
+      ({ agencia: A.abrir, rota: () => planejar(rotaAtual?.pontos?.slice(1) || []), offline: telaOffline, viagens: telaViagens, lugares: telaLugares, radares: Rd.tela, backup: telaBackup, sobre: telaSobre, sinc: telaSincronia })[b.dataset.a]();
     })),
   });
 }
@@ -564,11 +580,11 @@ function telaSobre() {
       <li><b>Gravar:</b> toque em Gravar. Deixe no suporte com a tela ligada. Ao finalizar, o app pergunta o consumo médio.</li>
       <li><b>Marcar:</b> os botões de baixo marcam onde você está. Para marcar outro lugar, segure o dedo no mapa.</li>
       <li><b>Paradas:</b> se o carro ficar parado uns 4 minutos durante a gravação, o app pergunta por quê e já abre o PDI certo.</li>
-      <li><b>Radar:</b> com o GPS ligado, o app apita ao se aproximar de um radar à frente e fica vermelho se estiver acima da velocidade. Ao passar por um radar da base pública, toque em <b>Tem</b> ou <b>Não tem</b>. Se houver um radar que o app não avisou, toque em Radar para marcar.</li>
+      <li><b>Radar:</b> com o GPS ligado, o app apita e fala a velocidade 500 metros antes do radar, e fica vermelho se estiver acima dela. Ao passar por um radar das bases públicas, toque em <b>Tem</b> ou <b>Não tem</b>: o "não tem" tira o radar da nossa base, e o "tem" pede para confirmar a velocidade. Dá para responder depois em Menu &gt; Radares. Se houver um que o app não avisou, toque em Radar para adicionar. Para desligar o aviso: Menu &gt; Radares.</li>
       <li><b>Offline:</b> antes de ficar sem sinal, baixe o trajeto em Menu &gt; Mapas offline. A gravação funciona sem internet.</li>
       <li><b>Backup:</b> salve todo dia no iCloud Drive em Menu &gt; Backup.</li>
     </ol>
-    <p class="dica">Mapa © OpenStreetMap, OpenMapTiles, OpenFreeMap. Satélite © Esri. Rotas: OSRM. Busca: Nominatim. Radares: projeto Pardal (ODbL).</p>`, { semBotao: true });
+    <p class="dica">Mapa © OpenStreetMap, OpenMapTiles, OpenFreeMap. Satélite © Esri. Rotas: OSRM. Busca: Nominatim. Radares: projeto Pardal, DER-ES, DER-RJ, ANSV, MTOP e OpenStreetMap (ODbL).</p>`, { semBotao: true });
 }
 
 iniciar().catch((e) => { console.error(e); aviso('Erro ao abrir: ' + e.message, 'erro'); });

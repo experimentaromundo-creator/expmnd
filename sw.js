@@ -1,8 +1,8 @@
 // Guarda os arquivos do app para abrir sem internet.
 const VERSAO = 'expmnd-app-v16';
 const ARQUIVOS = [
-  './', './index.html', './manifest.webmanifest', './css/app.css',
-  './js/app.js', './js/db.js', './js/mapa.js', './js/gravacao.js', './js/itens.js', './js/radares.js', './dados/radares.json', './js/rota.js', './js/exportar.js', './js/ui.js', './js/sincronia.js', './js/config.js', './vendor/supabase.js',
+  './', './index.html', './manifest.webmanifest', './css/app.css', './css/agencia.css',
+  './js/app.js', './js/db.js', './js/mapa.js', './js/gravacao.js', './js/itens.js', './js/radares.js', './dados/radares.json', './js/rota.js', './js/exportar.js', './js/ui.js', './js/sincronia.js', './js/config.js', './js/agencia.js', './js/conteudo.js', './vendor/supabase.js',
   './vendor/maplibre-gl.js', './vendor/maplibre-gl.css',
   './icons/logo.png', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];

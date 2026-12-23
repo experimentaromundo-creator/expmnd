@@ -6,7 +6,7 @@ import * as I from './itens.js';
 import { dist } from './gravacao.js';
 import { $, folha, aviso, esc } from './ui.js';
 
-const AVISO_M = 600;        // começa a avisar
+const AVISO_M = 500;        // começa a avisar
 const PASSOU_M = 50;        // chegou ao ponto: pergunta
 const ESQUECE_M = 1500;     // longe o bastante para avisar e perguntar de novo na próxima passagem
 const MESMO_M = 150;        // resposta ou marcação a esta distância vale para o radar da base
@@ -17,15 +17,16 @@ const CELA = 0.02;          // grade de busca, cerca de 2 km
 let base = { gerado: null, lista: [] };
 let grade = new Map();
 let mapa = null;
-export const opcoes = { avisar: true, perguntar: true };
+export const opcoes = { avisar: true, voz: true, perguntar: true };
 
 const difAng = (a, b) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
 const cela = (lat, lon) => Math.floor(lat / CELA) + ':' + Math.floor(lon / CELA);
 
 export async function carregar(m) {
   mapa = m;
-  opcoes.avisar = await db.cfg('radarBaseAvisar', true);
-  opcoes.perguntar = await db.cfg('radarBasePerguntar', true);
+  opcoes.avisar = await db.cfg('radarAvisar', true);
+  opcoes.voz = await db.cfg('radarVoz', true);
+  opcoes.perguntar = await db.cfg('radarPerguntar', true);
   const r = await fetch('./dados/radares.json');
   if (!r.ok) throw new Error('HTTP ' + r.status);
   usarBase(await r.json());
@@ -97,7 +98,7 @@ function esquecerLonge(m, pos) {
 export async function analisar(pos) {
   const proprios = await I.radaresProprios();
   esquecerLonge(avisados, pos); esquecerLonge(perguntados, pos);
-  const candidatos = proprios.filter((r) => r.existe !== false);
+  const candidatos = opcoes.avisar ? proprios.filter((r) => r.existe !== false) : [];
   const pendentes = [];
   if (opcoes.avisar || opcoes.perguntar) {
     for (const b of basePerto(pos)) {
@@ -129,10 +130,10 @@ export async function analisar(pos) {
 }
 
 // ---------- Resposta ----------
-async function responder(b, existe, limite = b.limite) {
+async function responder(b, existe) {
   const it = await I.salvar({
-    id: db.novoId('r'), t: Date.now(), lon: b.lon, lat: b.lat, tipo: 'radar', limite: limite ?? null, movel: false,
-    comentario: '', existe, base: b.fonte, sentido: b.sentido, rumo: b.rumo ?? null,
+    id: db.novoId('r'), t: Date.now(), lon: b.lon, lat: b.lat, tipo: 'radar', limite: b.limite ?? null, movel: false,
+    comentario: '', existe, velPendente: existe, base: b.fonte, sentido: b.sentido, rumo: b.rumo ?? null,
   });
   avisados.set(it.id, it); // acabamos de passar por ele: não apita de novo agora
   return it;
@@ -156,33 +157,57 @@ function mostrarCartao(html, ms) {
 export function perguntar(b) {
   const el = mostrarCartao(`
     <p>📷 Radar${b.limite ? ` de <b>${b.limite} km/h</b>` : ''} ${b.aprox ? 'por aqui' : 'aqui'}?</p>
-    <div class="pr-botoes"><button type="button" class="pr-tem" data-a="tem">✓ Tem</button><button type="button" class="pr-nao" data-a="nao">✕ Não tem</button></div>
-    ${b.limite ? '<button type="button" class="pr-outra" data-a="outra">Tem, mas a velocidade é outra</button>' : ''}`, PERGUNTA_MS);
-  $('[data-a=tem]', el).onclick = () => (b.limite ? anotar(b, true) : escolherVelocidade(b));
-  $('[data-a=nao]', el).onclick = () => anotar(b, false);
-  const outra = $('[data-a=outra]', el);
-  if (outra) outra.onclick = () => escolherVelocidade(b);
+    <div class="pr-botoes"><button type="button" class="pr-tem" data-a="tem">✓ Tem</button><button type="button" class="pr-nao" data-a="nao">✕ Não tem</button></div>`, PERGUNTA_MS);
+  $('[data-a=tem]', el).onclick = () => anotarTem(b);
+  $('[data-a=nao]', el).onclick = () => anotarNao(b);
 }
 
-// O radar já fica salvo antes da escolha: se ninguém tocar na velocidade, a resposta "tem" não se perde
-async function escolherVelocidade(b) {
-  try {
-    const it = await responder(b, true, null);
-    const el = mostrarCartao(`<p>Anotado. Qual velocidade?</p>
-      <div class="pr-vel">${VELOCIDADES.map((v) => `<button type="button" data-v="${v}">${v}</button>`).join('')}</div>`, PERGUNTA_MS);
-    el.querySelectorAll('[data-v]').forEach((bt) => (bt.onclick = async () => {
-      const limite = +bt.dataset.v;
-      try { await I.salvar({ ...it, limite }); confirmado({ ...it, limite }); } catch (e) { fecharPergunta(); aviso(e.message, 'erro'); }
-    }));
-  } catch (e) { fecharPergunta(); aviso(e.message, 'erro'); }
+// O radar é salvo já no "tem", com velPendente. Se ninguém confirmar a velocidade agora,
+// nada se perde: ele fica em Menu > Radares para responder depois.
+async function anotarTem(b) {
+  try { confirmarVelocidade(await responder(b, true)); } catch (e) { fecharPergunta(); aviso(e.message, 'erro'); }
 }
-async function anotar(b, existe) {
-  try { confirmado(await responder(b, existe)); } catch (e) { fecharPergunta(); aviso(e.message, 'erro'); }
+async function anotarNao(b) {
+  try { confirmado(await responder(b, false)); } catch (e) { fecharPergunta(); aviso(e.message, 'erro'); }
 }
+// Botão Radar da tela: guarda o lugar no primeiro toque e pergunta a velocidade em seguida
+export async function marcar(pos) {
+  if (!pos) { I.formRadar(); return; } // sem GPS: o formulário explica o que falta
+  const it = await I.salvar({ id: db.novoId('r'), t: Date.now(), lon: pos.lon, lat: pos.lat, tipo: 'radar', limite: null, movel: false, comentario: '', velPendente: true });
+  avisados.set(it.id, it);
+  escolherVelocidade(it);
+}
+
+function ligarCartao(el, it) {
+  $('[data-a=depois]', el).onclick = () => { fecharPergunta(); aviso('Radar salvo. Confirme a velocidade depois em Menu > Radares.'); };
+  $('[data-a=desfazer]', el).onclick = () => desfazer(it);
+}
+const RODAPE = '<div class="pr-rodape"><button type="button" data-a="depois">Responder depois</button><button type="button" data-a="desfazer">Desfazer</button></div>';
+
+function confirmarVelocidade(it) {
+  if (!it.limite) { escolherVelocidade(it); return; }
+  const el = mostrarCartao(`<p>A velocidade é <b>${it.limite} km/h</b>?</p>
+    <div class="pr-botoes"><button type="button" class="pr-tem" data-a="sim">✓ Sim, ${it.limite}</button><button type="button" class="pr-troca" data-a="outra">É outra</button></div>${RODAPE}`, PERGUNTA_MS);
+  $('[data-a=sim]', el).onclick = () => gravarVelocidade(it, it.limite);
+  $('[data-a=outra]', el).onclick = () => escolherVelocidade(it);
+  ligarCartao(el, it);
+}
+function escolherVelocidade(it) {
+  const el = mostrarCartao(`<p>📷 Radar salvo. Qual é a velocidade?</p>
+    <div class="pr-vel">${VELOCIDADES.map((v) => `<button type="button" data-v="${v}">${v}</button>`).join('')}</div>
+    <button type="button" class="pr-outra" data-a="mais">Outra velocidade ou radar móvel</button>${RODAPE}`, PERGUNTA_MS);
+  el.querySelectorAll('[data-v]').forEach((bt) => (bt.onclick = () => gravarVelocidade(it, +bt.dataset.v)));
+  $('[data-a=mais]', el).onclick = () => { fecharPergunta(); I.formRadar(null, it); };
+  ligarCartao(el, it);
+}
+async function gravarVelocidade(it, limite) {
+  try { confirmado(await I.salvar({ ...it, limite, velPendente: false })); } catch (e) { fecharPergunta(); aviso(e.message, 'erro'); }
+}
+async function desfazer(it) { await I.remover(it.id); fecharPergunta(); aviso('Resposta desfeita'); }
 function confirmado(it) {
-  const txt = it.existe ? `Anotado: tem radar${it.limite ? ` de ${it.limite} km/h` : ''}` : 'Anotado: não tem radar';
+  const txt = it.existe === false ? 'Radar tirado da nossa base' : `Radar de ${it.limite} km/h na nossa base`;
   const el = mostrarCartao(`<div class="pr-ok"><span>${txt}</span><button type="button" data-a="desfazer">Desfazer</button></div>`, 6000);
-  $('[data-a=desfazer]', el).onclick = async () => { await I.remover(it.id); fecharPergunta(); aviso('Resposta desfeita'); };
+  $('[data-a=desfazer]', el).onclick = () => desfazer(it);
 }
 
 // ---------- Mapa ----------
@@ -193,8 +218,8 @@ export async function desenhar() {
   const feats = [];
   for (const b of base.lista) {
     const st = perto.has(b) ? resposta(b, proprios, null) : null;
-    if (st === 'tem') continue; // já aparece como radar nosso
-    feats.push({ type: 'Feature', properties: { id: b.id, lim: b.limite ? String(b.limite) : '?', st: st || 'conf' }, geometry: { type: 'Point', coordinates: [b.lon, b.lat] } });
+    if (st) continue; // 'tem' já aparece como radar nosso; 'nao' saiu da nossa base
+    feats.push({ type: 'Feature', properties: { id: b.id, lim: b.limite ? String(b.limite) : '?' }, geometry: { type: 'Point', coordinates: [b.lon, b.lat] } });
   }
   const dados = { type: 'FeatureCollection', features: feats };
   const fonte = mapa.getSource('radares-base');
@@ -204,58 +229,71 @@ export async function desenhar() {
     id: 'radares-base', type: 'circle', source: 'radares-base', minzoom: 10,
     paint: {
       'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 9, 16, 14],
-      'circle-color': '#fff', 'circle-stroke-width': 2,
-      'circle-stroke-color': ['case', ['==', ['get', 'st'], 'nao'], '#9aa5a9', '#e8833a'],
-      'circle-opacity': ['case', ['==', ['get', 'st'], 'nao'], 0.5, 1],
+      'circle-color': '#fff', 'circle-stroke-width': 2, 'circle-stroke-color': '#e8833a',
     },
   });
   if (mapa.getStyle().glyphs) {
     mapa.addLayer({
       id: 'radares-base-txt', type: 'symbol', source: 'radares-base', minzoom: 13,
-      layout: { 'text-field': ['case', ['==', ['get', 'st'], 'nao'], 'x', ['get', 'lim']], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-allow-overlap': true },
-      paint: { 'text-color': ['case', ['==', ['get', 'st'], 'nao'], '#6b7a80', '#1d2326'] },
+      layout: { 'text-field': ['get', 'lim'], 'text-font': ['Noto Sans Bold'], 'text-size': 11, 'text-allow-overlap': true },
+      paint: { 'text-color': '#1d2326' },
     });
   }
   mapa.on('click', 'radares-base', (e) => abrirDaBase(base.lista.find((b) => b.id === e.features[0].properties.id)));
 }
 
-async function abrirDaBase(b) {
-  const proprios = await I.radaresProprios();
-  const negado = resposta(b, proprios, null) === 'nao';
-  folha(`Radar${b.limite ? ` ${b.limite} km/h` : ''} ${negado ? '(vocês disseram que não tem)' : 'a confirmar'}`, `
+function abrirDaBase(b) {
+  folha(`Radar ${b.limite ? `${b.limite} km/h` : 'sem velocidade'} a confirmar`, `
     <p class="dica">Fonte: ${esc(b.fonte.replaceAll('+', ', '))}${b.desativado ? '. Consta como desativado ou com aferição vencida.' : ''}${b.media ? '. Trecho de velocidade média.' : ''}${b.aprox ? '. Posição aproximada, calculada pelo quilômetro da estrada.' : ''}</p>
     <div class="acoes">
       <button type="button" class="btn-principal" data-a="tem">✓ Tem</button>
-      ${negado ? '<button type="button" class="btn-secundario" data-a="limpar">Voltar a perguntar</button>' : '<button type="button" class="btn-secundario" data-a="nao">✕ Não tem</button>'}
+      <button type="button" class="btn-secundario" data-a="nao">✕ Não tem</button>
     </div>`, {
     semBotao: true,
     aoAbrir: (form, fechar) => {
-      const limpar = async () => {
-        for (const it of proprios) if (it.existe === false && dist([it.lon, it.lat], [b.lon, b.lat]) <= (b.aprox ? APROX_M : MESMO_M)) await I.remover(it.id);
-      };
-      $('[data-a=tem]', form).onclick = async () => { await limpar(); fechar(); if (b.limite) anotar(b, true); else escolherVelocidade(b); };
-      const n = $('[data-a=nao]', form), l = $('[data-a=limpar]', form);
-      if (n) n.onclick = () => { fechar(); anotar(b, false); };
-      if (l) l.onclick = async () => { await limpar(); fechar(); aviso('O app volta a perguntar neste ponto'); };
+      $('[data-a=tem]', form).onclick = () => { fechar(); anotarTem(b); };
+      $('[data-a=nao]', form).onclick = () => { fechar(); anotarNao(b); };
     },
   });
 }
 
+// ---------- Voz ----------
+// Fala o limite do radar. Sem velocidade na base, diz isso em vez de inventar um número.
+export function falar(r) {
+  if (!opcoes.voz) return;
+  try {
+    const u = new SpeechSynthesisUtterance(r.limite ? `Radar de ${r.limite} quilômetros por hora` : 'Radar à frente, velocidade não informada');
+    u.lang = 'pt-BR';
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  } catch { /* aparelho sem voz: ficam o bipe e a tela */ }
+}
+// iOS só libera a voz depois de um toque do usuário
+document.addEventListener('touchend', () => { try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { /* sem voz */ } }, { once: true });
+
 // ---------- Menu ----------
 export async function tela() {
   const proprios = await I.radaresProprios();
-  const nao = proprios.filter((r) => r.existe === false).length;
+  const tirados = proprios.filter((r) => r.existe === false).sort((a, b) => b.t - a.t);
+  const semConfirmar = proprios.filter((r) => r.existe !== false && r.velPendente).sort((a, b) => b.t - a.t);
+  const quando = (t) => new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
   folha('Radares', `
-    <label class="linha"><input type="checkbox" name="avisar" ${opcoes.avisar ? 'checked' : ''}> Avisar dos radares que ainda não confirmamos</label>
+    ${semConfirmar.length ? `<h3>Falta confirmar a velocidade (${semConfirmar.length})</h3><ul class="lista">${semConfirmar.map((r) => `<li><button type="button" class="item" data-conf="${esc(r.id)}"><b>${r.limite ? `${r.limite} km/h?` : 'Sem velocidade'}</b><small>${quando(r.t)}</small></button></li>`).join('')}</ul>` : ''}
+    <label class="linha"><input type="checkbox" name="avisar" ${opcoes.avisar ? 'checked' : ''}> Avisar ${AVISO_M} metros antes do radar</label>
+    <label class="linha"><input type="checkbox" name="voz" ${opcoes.voz ? 'checked' : ''}> Falar a velocidade do radar em voz alta</label>
     <label class="linha"><input type="checkbox" name="perguntar" ${opcoes.perguntar ? 'checked' : ''}> Perguntar "tem ou não tem?" ao passar</label>
-    <p>${base.lista.length.toLocaleString('pt-BR')} pontos na base (Brasil, Argentina, Chile, Paraguai e Uruguai)${base.gerado ? `, de ${base.gerado.split('-').reverse().join('/')}` : ''}. Nossos: ${proprios.length - nao} com radar e ${nao} sem radar.</p>
-    <p class="dica">Os radares que vocês marcaram ou confirmaram sempre avisam. A placa da via vale mais que o app. Quem dirige não toca na tela.</p>
-    <p class="dica">Brasil: ANTT, DNIT, PRF, Inmetro, DERs, Detrans e prefeituras, reunidos em boa parte pelo projeto Pardal. Argentina: ANSV (CC BY 4.0). Uruguai: MTOP. Todos os países: © colaboradores do OpenStreetMap. Licença da base: ODbL.</p>
-    <p class="dica">No Chile e no Paraguai a base é pequena, e radar móvel não aparece em nenhum país. Achou um que faltava? Use o botão Radar.</p>`, {
+    <p>${base.lista.length.toLocaleString('pt-BR')} pontos nas bases públicas (Brasil, Argentina, Chile, Paraguai e Uruguai)${base.gerado ? `, de ${base.gerado.split('-').reverse().join('/')}` : ''}. Nossa base: ${proprios.length - tirados.length} confirmados ou marcados por nós e ${tirados.length} tirados.</p>
+    ${tirados.length ? `<details><summary>Radares tirados (${tirados.length})</summary><ul class="lista">${tirados.map((r) => `<li><span>${r.limite ? `${r.limite} km/h` : 'Sem velocidade'}, ${quando(r.t)}</span> <button type="button" class="btn-secundario" data-volta="${esc(r.id)}">Trazer de volta</button></li>`).join('')}</ul></details>` : ''}
+    <p class="dica">Nem todo ponto tem a velocidade: nesse caso o aviso diz que ela não foi informada. A placa da via vale mais que o app. Quem dirige não toca na tela.</p>
+    <p class="dica">Radar móvel não está nas bases públicas, e a do Chile e a do Paraguai são pequenas. Achou um que faltava? Use o botão Radar.</p>
+    <p class="dica">Brasil: ANTT, DNIT, PRF, Inmetro, DERs, Detrans e prefeituras, reunidos em boa parte pelo projeto Pardal. Argentina: ANSV (CC BY 4.0). Uruguai: MTOP. Todos os países: © colaboradores do OpenStreetMap. Licença da base: ODbL.</p>`, {
     semBotao: true,
-    aoAbrir: (form) => {
-      $('[name=avisar]', form).onchange = (e) => { opcoes.avisar = e.target.checked; db.setCfg('radarBaseAvisar', opcoes.avisar); };
-      $('[name=perguntar]', form).onchange = (e) => { opcoes.perguntar = e.target.checked; db.setCfg('radarBasePerguntar', opcoes.perguntar); };
+    aoAbrir: (form, fechar) => {
+      form.querySelectorAll('[data-conf]').forEach((bt) => (bt.onclick = () => { fechar(); I.formRadar(null, semConfirmar.find((r) => r.id === bt.dataset.conf)); }));
+      for (const [nome, chave] of [['avisar', 'radarAvisar'], ['voz', 'radarVoz'], ['perguntar', 'radarPerguntar']]) {
+        $(`[name=${nome}]`, form).onchange = (e) => { opcoes[nome] = e.target.checked; db.setCfg(chave, opcoes[nome]); };
+      }
+      form.querySelectorAll('[data-volta]').forEach((bt) => (bt.onclick = async () => { await I.remover(bt.dataset.volta); bt.closest('li').remove(); aviso('O radar voltou para o mapa'); }));
     },
   });
 }

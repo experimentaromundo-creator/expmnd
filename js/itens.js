@@ -57,14 +57,14 @@ export function formRadar(lonlat, existente) {
   folha(existente ? 'Editar radar' : 'Marcar radar', `
     ${coordTxt(p)}
     <label>Velocidade do radar (km/h)</label>
-    <div class="chips">${limites.map((l) => `<label class="chip"><input type="radio" name="limite" value="${l}" ${(existente?.limite ?? 80) === l ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
-    <label>Outra velocidade <input name="outro" inputmode="numeric" placeholder="ex.: 45"></label>
+    <div class="chips">${limites.map((l) => `<label class="chip"><input type="radio" name="limite" value="${l}" ${existente?.limite === l ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
+    <label>Outra velocidade <input name="outro" inputmode="numeric" placeholder="ex.: 45" value="${existente?.limite && !limites.includes(existente.limite) ? existente.limite : ''}"></label>
     <label class="linha"><input type="checkbox" name="movel" ${existente?.movel ? 'checked' : ''}> Radar móvel / fiscalização</label>
     <label>Comentário <textarea name="comentario" rows="2">${esc(existente?.comentario || '')}</textarea></label>`, {
     aoEnviar: async (fd) => {
-      const limite = num(fd.get('outro')) || +fd.get('limite');
-      await salvar({ ...(existente || { id: db.novoId('r'), t: Date.now(), lon: p.lon, lat: p.lat }), tipo: 'radar', ...(existente?.base ? { existe: true } : {}), limite, movel: !!fd.get('movel'), comentario: fd.get('comentario') });
-      aviso(`Radar de ${limite} km/h salvo`);
+      const limite = num(fd.get('outro')) || +fd.get('limite') || null;
+      await salvar({ ...(existente || { id: db.novoId('r'), t: Date.now(), lon: p.lon, lat: p.lat }), tipo: 'radar', ...(existente?.base ? { existe: true } : {}), limite, velPendente: !limite, movel: !!fd.get('movel'), comentario: fd.get('comentario') });
+      aviso(limite ? `Radar de ${limite} km/h salvo` : 'Radar salvo. Confirme a velocidade depois em Menu > Radares.');
     },
   });
 }
@@ -242,7 +242,7 @@ export async function desenharTodos() {
 export function desenharItem(it) {
   if (!mapa) return;
   marcadores.get(it.id)?.remove();
-  if (it.existe === false) return; // respondido "não tem": aparece apagado na camada da base
+  if (it.existe === false) return; // respondido "não tem": saiu da nossa base
   const el = document.createElement('button');
   el.className = 'marcador m-' + it.tipo;
   el.textContent = iconeItem(it);
