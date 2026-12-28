@@ -147,6 +147,10 @@ input[type=checkbox], input[type=radio] { width: auto; }
 .lista li > div, .lista .item { display: flex; flex-direction: column; text-align: left; flex: 1; }
 .lista .item { border: 0; background: #f4f6f7; border-radius: 10px; padding: 10px; }
 .lista small { color: var(--cinza); font-size: 12px; margin-top: 2px; }
+/* Rotas prontas */
+.rotas-prontas .item { color: var(--texto); text-decoration: none; padding: 14px 12px; font-size: 17px; }
+.rotas-prontas ~ .dica, .rotas-prontas small { font-size: 13px; }
+.rota-ver { border: 0; border-radius: 10px; background: var(--escuro); color: var(--creme); padding: 0 16px; min-height: 48px; display: flex; align-items: center; font-size: 15px; font-weight: 700; text-decoration: none; }
 .lista-menu { display: flex; flex-direction: column; gap: 6px; }
 .lista-menu button { border: 0; background: #f4f6f7; border-radius: 12px; padding: 15px; text-align: left; font-size: 17px; }
 .busca { display: flex; gap: 6px; }
