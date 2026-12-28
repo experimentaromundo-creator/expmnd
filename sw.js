@@ -1,5 +1,5 @@
 // Guarda os arquivos do app para abrir sem internet.
-const VERSAO = 'expmnd-app-v20';
+const VERSAO = 'expmnd-app-v21';
 const ARQUIVOS = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './css/agencia.css',
   './js/app.js', './js/db.js', './js/mapa.js', './js/gravacao.js', './js/itens.js', './js/radares.js', './dados/radares.json', './js/rota.js', './js/rotas.js', './js/entrega.js', './dados/rotas.json', './js/exportar.js', './js/ui.js', './js/sincronia.js', './js/config.js', './js/agencia.js', './js/conteudo.js', './vendor/supabase.js',

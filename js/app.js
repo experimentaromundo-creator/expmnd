@@ -588,7 +588,7 @@ function telaSobre() {
       <li><b>Paradas:</b> se o carro ficar parado uns 4 minutos durante a gravação, o app pergunta por quê e já abre o PDI certo.</li>
       <li><b>Radar:</b> com o GPS ligado, o app apita e fala a velocidade 500 metros antes do radar, e fica vermelho se estiver acima dela. Ao passar por um radar das bases públicas, toque em <b>Tem</b> ou <b>Não tem</b>: o "não tem" tira o radar da nossa base, e o "tem" pede para confirmar a velocidade. Dá para responder depois em Menu &gt; Radares. Se houver um que o app não avisou, toque em Radar para adicionar. Para desligar o aviso: Menu &gt; Radares.</li>
       <li><b>Offline:</b> antes de ficar sem sinal, baixe o trajeto em Menu &gt; Mapas offline. A gravação funciona sem internet.</li>
-      <li><b>Minhas rotas:</b> em Menu &gt; Minhas rotas, abra a rota para ver as paradas, com o que fazer em cada uma e um horário sugerido. O botão do Google Maps abre todas na ordem.</li>
+      <li><b>Minhas rotas:</b> em Menu &gt; Minhas rotas, abra o destino e escolha a rota para ver as paradas, com o que fazer em cada uma e um horário sugerido. O botão do Google Maps abre todas na ordem.</li>
       <li><b>Backup:</b> salve todo dia no iCloud Drive em Menu &gt; Backup.</li>
     </ol>
     <p class="dica">Mapa © OpenStreetMap, OpenMapTiles, OpenFreeMap. Satélite © Esri. Rotas: OSRM. Busca: Nominatim. Radares: projeto Pardal, DER-ES, DER-RJ, ANSV, MTOP e OpenStreetMap (ODbL).</p>`, { semBotao: true });
