@@ -273,7 +273,7 @@ function menu() {
   folha('EXPMND', `
     <div class="lista-menu">
       <button type="button" class="ag-menu" data-a="agencia"><span><b>🎬 Agência</b><small>Fichas, gravação, PDIs e reuniões</small></span><span aria-hidden="true">›</span></button>
-      <button type="button" data-a="prontas">🗺️ Rotas prontas</button>
+      <button type="button" data-a="rotas">🗺️ Minhas rotas</button>
       <button type="button" data-a="rota">🧭 Traçar rota</button>
       <button type="button" data-a="offline">⬇️ Mapas offline</button>
       <button type="button" data-a="viagens">🛣️ Trechos gravados</button>
@@ -286,7 +286,7 @@ function menu() {
     semBotao: true,
     aoAbrir: (form, fechar) => form.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => {
       fechar();
-      ({ agencia: A.abrir, prontas: Rp.tela, rota: () => planejar(rotaAtual?.pontos?.slice(1) || []), offline: telaOffline, viagens: telaViagens, lugares: telaLugares, radares: Rd.tela, backup: telaBackup, sobre: telaSobre, sinc: telaSincronia })[b.dataset.a]();
+      ({ agencia: A.abrir, rotas: Rp.tela, rota: () => planejar(rotaAtual?.pontos?.slice(1) || []), offline: telaOffline, viagens: telaViagens, lugares: telaLugares, radares: Rd.tela, backup: telaBackup, sobre: telaSobre, sinc: telaSincronia })[b.dataset.a]();
     })),
   });
 }
@@ -296,7 +296,7 @@ function planejar(destinos) {
   const paradas = [...destinos];
   const desenhaLista = () => paradas.map((p, i) => `<li>${i === paradas.length - 1 ? '🏁' : '➕'} ${esc(p.nome.split(',').slice(0, 2).join(','))} <button type="button" data-rm="${i}">✕</button></li>`).join('');
   folha('Traçar rota', `
-    <button type="button" class="btn-secundario" data-a="prontas">🗺️ Rotas prontas</button>
+    <button type="button" class="btn-secundario" data-a="rotas">🗺️ Minhas rotas</button>
     <p class="dica">Saída: minha localização atual. Busque o destino; para adicionar paradas, busque de novo ou segure o dedo no mapa.</p>
     <div class="busca"><input name="q" placeholder="Cidade, endereço ou lugar" enterkeyhint="search"><button type="button" data-a="buscar">Buscar</button></div>
     <ul class="resultados"></ul>
@@ -344,7 +344,7 @@ function planejar(destinos) {
       $('[data-a=navegar]', form).onclick = () => escolherNavegacao();
       $('[data-a=baixar]', form).onclick = () => { fecharFolha(); telaBaixar('Trajeto ' + rotaAtual.nome, M.tilesDoTrajeto(rotaAtual.coords)); };
       $('[data-a=limpar]', form).onclick = async () => { rotaAtual = null; navegando = false; await db.setCfg('rotaAtual', null); M.desenhar('rota', []); $('#manobra').hidden = true; fecharFolha(); };
-      $('[data-a=prontas]', form).onclick = () => { fecharFolha(); Rp.tela(); };
+      $('[data-a=rotas]', form).onclick = () => { fecharFolha(); Rp.tela(); };
       if (paradas.length) refazer();
     },
   });
@@ -586,7 +586,7 @@ function telaSobre() {
       <li><b>Paradas:</b> se o carro ficar parado uns 4 minutos durante a gravação, o app pergunta por quê e já abre o PDI certo.</li>
       <li><b>Radar:</b> com o GPS ligado, o app apita e fala a velocidade 500 metros antes do radar, e fica vermelho se estiver acima dela. Ao passar por um radar das bases públicas, toque em <b>Tem</b> ou <b>Não tem</b>: o "não tem" tira o radar da nossa base, e o "tem" pede para confirmar a velocidade. Dá para responder depois em Menu &gt; Radares. Se houver um que o app não avisou, toque em Radar para adicionar. Para desligar o aviso: Menu &gt; Radares.</li>
       <li><b>Offline:</b> antes de ficar sem sinal, baixe o trajeto em Menu &gt; Mapas offline. A gravação funciona sem internet.</li>
-      <li><b>Rotas prontas:</b> em Menu &gt; Rotas prontas, toque na rota e o Google Maps abre com todas as paradas.</li>
+      <li><b>Minhas rotas:</b> em Menu &gt; Minhas rotas, abra a rota para ver as paradas, com o que fazer em cada uma e um horário sugerido. O botão do Google Maps abre todas na ordem.</li>
       <li><b>Backup:</b> salve todo dia no iCloud Drive em Menu &gt; Backup.</li>
     </ol>
     <p class="dica">Mapa © OpenStreetMap, OpenMapTiles, OpenFreeMap. Satélite © Esri. Rotas: OSRM. Busca: Nominatim. Radares: projeto Pardal, DER-ES, DER-RJ, ANSV, MTOP e OpenStreetMap (ODbL).</p>`, { semBotao: true });
