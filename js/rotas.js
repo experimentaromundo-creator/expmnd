@@ -1,7 +1,8 @@
 // Minhas rotas: as paradas na ordem, com horário e o que fazer, e um botão que abre tudo no Google Maps.
-// As rotas ficam só no banco do aparelho (loja "rotas") e na sincronia com login. Nunca pôr rota no código: ele é público.
+// As rotas ficam no banco do aparelho (loja "rotas") e na sincronia com login. No código, que é público, só cifradas (entrega.js).
 import * as db from './db.js';
 import { linkGoogleMaps } from './rota.js';
+import { receber } from './entrega.js';
 import { $, folha, aviso, esc } from './ui.js';
 
 const POR_LINK = 10; // o link do Google Maps leva até 9 paradas mais o destino
@@ -26,7 +27,7 @@ export function lerTexto(texto) {
 }
 
 // O nome identifica a rota: colar outra com o mesmo nome atualiza a que existe, em todos os aparelhos
-const idDe = (nome) => 'rota-' + nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+export const idDe = (nome) => 'rota-' + nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 export async function salvar({ nome, pontos }) {
   const id = idDe(nome), existia = !!(await db.get('rotas', id));
@@ -45,6 +46,7 @@ const abre = (url) => `href="${esc(url)}" target="_blank" rel="noopener"`;
 const quantas = (n) => `${n} ${n === 1 ? 'parada' : 'paradas'}`;
 
 export async function tela() {
+  await Promise.race([receber().catch(() => {}), new Promise((ok) => setTimeout(ok, 1500))]); // sinal ruim não segura a tela
   const rotas = (await db.all('rotas')).filter((r) => r.pontos?.length).sort((a, b) => b.editado - a.editado);
   folha('Minhas rotas', `
     <ul class="lista rotas">${rotas.map((r) => `<li><button type="button" class="item" data-id="${esc(r.id)}"><b>🗺️ ${esc(r.nome)}</b><small>${quantas(r.pontos.length)}, na ordem</small></button></li>`).join('') || '<li>Nenhuma rota ainda.</li>'}</ul>

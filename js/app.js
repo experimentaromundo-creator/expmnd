@@ -6,6 +6,7 @@ import * as I from './itens.js';
 import * as Rd from './radares.js';
 import * as Rt from './rota.js';
 import * as Rp from './rotas.js';
+import { receber as receberRotas } from './entrega.js';
 import * as X from './exportar.js';
 import * as S from './sincronia.js';
 import * as A from './agencia.js';
@@ -93,9 +94,10 @@ async function iniciar() {
   $('#btn-offline').onclick = telaOffline;
   $('#nuvem').onclick = telaSincronia;
   S.aoAtualizar(desenharNuvem);
-  S.iniciar(async () => { await I.desenharTodos(); I.invalidarRadares(); await Rd.desenhar(); });
+  S.iniciar(async () => { await I.desenharTodos(); I.invalidarRadares(); await Rd.desenhar(); receberRotas().catch(() => {}); });
   desenharNuvem(S.status);
   iniciarAgencia();
+  receberRotas().then((n) => { if (n) aviso('Rota nova em Menu > Minhas rotas'); }).catch(() => {});
   $('#manobra').ondblclick = () => { navegando = false; $('#manobra').hidden = true; aviso('Navegação encerrada. A gravação continua.'); };
 }
 
