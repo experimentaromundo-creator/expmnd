@@ -12,7 +12,8 @@ export const TIPOS = {
   parada: { rotulo: 'Parada', icone: '⏸️' },
 };
 export const CATEGORIAS = [
-  ['posto', '⛽', 'Posto de confiança'], ['restaurante', '🍽️', 'Restaurante'], ['hospedagem', '🛏️', 'Hospedagem'],
+  ['posto', '⛽', 'Posto de confiança'], ['restaurante', '🍽️', 'Restaurante'],
+  ['bar', '🍺', 'Bar / boteco'], ['lanchonete', '🍔', 'Lanchonete'], ['hospedagem', '🛏️', 'Hospedagem'],
   ['camping', '⛺', 'Camping'], ['pernoite', '🚙', 'Pernoite livre'], ['mirante', '📸', 'Mirante / foto'],
   ['agua', '💧', 'Água potável'], ['banheiro', '🚻', 'Banheiro'], ['mecanica', '🔧', 'Mecânica / borracharia'],
   ['estacionamento', '🅿️', 'Estacionamento'], ['mercado', '🛒', 'Mercado'], ['aduana', '🛂', 'Aduana / fronteira'], ['atencao', '⚠️', 'Atenção / perigo'],
