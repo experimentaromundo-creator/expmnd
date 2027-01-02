@@ -9,6 +9,7 @@ const POR_LINK = 10; // o link do Google Maps leva até 9 paradas mais o destino
 
 // Texto colado: a primeira linha é o nome, ou "Destino > nome" para ficar dentro da pasta do destino; depois, uma parada por linha, com horário e o que fazer opcionais:
 // "Lugar | -25.123456, -48.123456 | 08:40 | O que fazer". Com "a pé" no lugar da coordenada, aparece na lista e fica fora do Google Maps.
+// Com "gravar" no lugar da coordenada, a linha é uma cena do roteiro de gravação. Cada "|" a mais na nota vira uma linha.
 export function lerTexto(texto) {
   const linhas = String(texto || '').split('\n').map((l) => l.trim()).filter(Boolean);
   if (linhas.length < 2) throw new Error('Cole o texto inteiro: o nome da rota e uma parada por linha.');
@@ -18,12 +19,12 @@ export function lerTexto(texto) {
   const pontos = resto.map((l) => {
     const [lugar, coord, ...extras] = l.split('|').map((c) => c.trim());
     const m = coord?.match(/^(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)$/);
-    const aPe = /^a p[ée]$/i.test(coord || '');
-    if (!lugar || (!m && !aPe) || (m && (Math.abs(m[1]) > 90 || Math.abs(m[2]) > 180))) throw new Error('Não entendi esta linha: ' + l);
+    const aPe = /^a p[ée]$/i.test(coord || ''), gravar = /^gravar$/i.test(coord || '');
+    if (!lugar || (!m && !aPe && !gravar) || (m && (Math.abs(m[1]) > 90 || Math.abs(m[2]) > 180))) throw new Error('Não entendi esta linha: ' + l);
     const hora = /^\d{1,2}:\d{2}$/.test(extras[0] || '') ? extras.shift() : '';
-    return { nome: lugar, lat: m ? +m[1] : null, lon: m ? +m[2] : null, hora, nota: extras.filter(Boolean).join(' | ') };
+    return { nome: lugar, lat: m ? +m[1] : null, lon: m ? +m[2] : null, hora, nota: extras.filter(Boolean).join(' | '), ...(gravar && { gravar }) };
   });
-  if (!pontos.some((p) => p.lat != null)) throw new Error('A rota precisa de pelo menos uma parada com coordenada.');
+  if (!pontos.some((p) => p.lat != null || p.gravar)) throw new Error('A rota precisa de pelo menos uma parada com coordenada.');
   return { nome, ...(grupo && { grupo }), pontos };
 }
 
@@ -44,6 +45,7 @@ export function links(todos) {
 }
 
 const abre = (url) => `href="${esc(url)}" target="_blank" rel="noopener"`;
+const notaEmLinhas = (n) => n.split(' | ').map((l) => `<span class="rota-nota">${esc(l)}</span>`).join('');
 const quantas = (n) => `${n} ${n === 1 ? 'parada' : 'paradas'}`;
 
 const botao = (dado, titulo, resumo) => `<li><button type="button" class="item" ${dado}><b>${esc(titulo)}</b><small>${esc(resumo)}</small></button></li>`;
@@ -92,10 +94,10 @@ async function ver(id) {
   const l = links(r.pontos), destino = destinoDe(r), naPasta = (await destinos()).get(destino)?.length > 1;
   folha(r.nome, `
     ${l.map((u, i) => `<a class="btn-principal" ${abre(u)}>🗺️ ${l.length === 1 ? 'Abrir no Google Maps' : `Abrir a parte ${i + 1} de ${l.length}`}</a>`).join('')}
-    <p class="dica">O Google Maps abre com as paradas na ordem, saindo de onde vocês estão. Depois é só tocar em Iniciar.</p>
-    <ol class="lista rotas">${r.pontos.map((p, i) => `<li><div class="item"><b>${i + 1}. ${esc(p.nome)}</b>${p.nota ? `<span class="rota-nota">${esc(p.nota)}</span>` : ''}${p.hora ? `<small>Sugestão: por volta de ${esc(p.hora)}</small>` : ''}</div>${p.lat != null ? `<a class="rota-ir" aria-label="Ir para ${esc(p.nome)}" ${abre(links([p])[0])}>Ir</a>` : '<span class="rota-ape">a pé</span>'}</li>`).join('')}</ol>
-    <p class="dica">"Ir" abre só aquela parada. Use para seguir a rota do meio, depois de uma pausa longa.</p>
-    <p class="dica">No iPhone, com o Google Maps aberto, o EXPMND para de gravar o trajeto. Para gravar e navegar, use dois aparelhos.</p>
+    ${l.length ? '<p class="dica">O Google Maps abre com as paradas na ordem, saindo de onde vocês estão. Depois é só tocar em Iniciar.</p>' : ''}
+    <ol class="lista rotas">${r.pontos.map((p, i) => `<li><div class="item"><b>${i + 1}. ${esc(p.nome)}</b>${p.nota ? notaEmLinhas(p.nota) : ''}${p.hora ? `<small>Sugestão: por volta de ${esc(p.hora)}</small>` : ''}</div>${p.lat != null ? `<a class="rota-ir" aria-label="Ir para ${esc(p.nome)}" ${abre(links([p])[0])}>Ir</a>` : p.gravar ? '' : '<span class="rota-ape">a pé</span>'}</li>`).join('')}</ol>
+    ${l.length ? `<p class="dica">"Ir" abre só aquela parada. Use para seguir a rota do meio, depois de uma pausa longa.</p>
+    <p class="dica">No iPhone, com o Google Maps aberto, o EXPMND para de gravar o trajeto. Para gravar e navegar, use dois aparelhos.</p>` : ''}
     ${naPasta ? `<button type="button" class="btn-secundario" data-a="voltar">Voltar para ${esc(destino)}</button>` : ''}
     <button type="button" class="btn-perigo" data-a="apagar">Apagar rota</button>`, {
     semBotao: true,
